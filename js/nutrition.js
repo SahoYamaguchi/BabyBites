@@ -87,8 +87,15 @@ async function loadStatus() {
       renderNutrientCard(data[key]),
     ).join("");
 
+    const averageNote = data.isAverage
+      ? data.activeDays > 0
+        ? `<p class="helper-text">今週は、記録のある${data.activeDays}日間の1日あたり平均です(目標も1日あたり)。</p>`
+        : `<p class="helper-text">今週はまだ記録がありません。</p>`
+      : "";
+
     nutritionStatus.innerHTML = `
       <p class="helper-text">対象月齢帯: ${data.ageBand}か月</p>
+      ${averageNote}
       <div class="nutrient-grid">
         ${cards}
       </div>

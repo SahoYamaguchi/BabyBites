@@ -823,12 +823,15 @@ function getNutrientStatus(params) {
     totals[def.key] = 0;
   });
   let unmeasuredCount = 0;
+  const activeDates = new Set(); // 記録のある日(週の平均を出すための日数)
+  const tz = Session.getScriptTimeZone();
 
   values.slice(1).forEach((row) => {
     const recordDate = new Date(row[dateIndex]);
     if (recordDate < start || recordDate >= end) {
       return;
     }
+    activeDates.add(Utilities.formatDate(recordDate, tz, "yyyy-MM-dd"));
 
     const foodName = String(row[foodIndex] || "").trim();
     const grams = estimateGrams({
@@ -852,13 +855,27 @@ function getNutrientStatus(params) {
     });
   });
 
-  const result = { success: true, period, ageBand, unmeasuredCount };
+  // 今週は「合計」ではなく、記録のある日の1日あたり平均で出す(例: 3日分の記録なら3日間の平均)。
+  // 目標は1日あたりの値のまま比べる。
+  const isWeek = period === "week";
+  const activeDays = activeDates.size;
+  const divisor = isWeek ? Math.max(activeDays, 1) : 1;
+
+  const result = {
+    success: true,
+    period,
+    ageBand,
+    unmeasuredCount,
+    activeDays,
+    isAverage: isWeek,
+  };
 
   NUTRIENT_DEFINITIONS.forEach((def) => {
     const gap = gaps[def.key];
-    const rawIntake = def.usesAbsorptionRate
+    const rawTotal = def.usesAbsorptionRate
       ? totals[def.key] * absorptionRate
       : totals[def.key];
+    const rawIntake = rawTotal / divisor;
     const intake = Math.round(rawIntake * 100) / 100;
 
     if (gap === null || gap === undefined) {
@@ -872,7 +889,7 @@ function getNutrientStatus(params) {
       return;
     }
 
-    const target = gap * days;
+    const target = gap; // 1日あたり
     result[def.key] = {
       label: def.label,
       unit: def.unit,

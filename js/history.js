@@ -135,11 +135,31 @@ function escapeHtml(value) {
   });
 }
 
-function createRecordItem(record) {
-  const item = document.createElement("article");
-  item.className = "history-item";
+// 1回の登録で複数の食材を記録すると、日時・食事区分・反応・メモが全部同じになる。
+// それらが同じ記録は1枚のカードにまとめ、食材ごとの量だけを並べて、共通部分は1回だけ表示する。
+function submissionKey(record) {
+  return [
+    record.date,
+    record.mealType || "",
+    record.reaction || "",
+    record.memo || "",
+  ].join("\u0001");
+}
 
-  // index.htmlの入力順序(さじ→g→割合→反応→区分→メモ→日時)に合わせて表示する
+function groupSubmissions(records) {
+  const groups = new Map();
+  records.forEach((record) => {
+    const key = submissionKey(record);
+    if (!groups.has(key)) {
+      groups.set(key, []);
+    }
+    groups.get(key).push(record);
+  });
+  return [...groups.values()];
+}
+
+function renderFoodRow(record) {
+  // index.htmlの入力順序(さじ→g→割合)に合わせて表示する
   const spoonText = record.spoonCount
     ? `さじ${escapeHtml(record.spoonCount)}杯`
     : "";
@@ -151,25 +171,50 @@ function createRecordItem(record) {
     Boolean,
   );
 
-  const reactionDisplay = record.reaction
-    ? REACTION_EMOJIS[record.reaction] || escapeHtml(record.reaction)
+  return `
+    <div class="history-food-row">
+      <h3>${record.isFirstTime ? "🎉 " : ""}${escapeHtml(record.foodName || "未入力")}</h3>
+      <p class="history-amount">${escapeHtml(amountParts.join(" / ") || "量未入力")}</p>
+    </div>
+  `;
+}
+
+function createRecordItem(records) {
+  const item = document.createElement("article");
+  item.className = "history-item";
+
+  // 共通部分は先頭の記録から取る(グループ内は全部同じ値)
+  const first = records[0];
+  const reactionDisplay = first.reaction
+    ? REACTION_EMOJIS[first.reaction] || escapeHtml(first.reaction)
     : "";
-  const mealTypeDisplay = record.mealType
-    ? MEAL_TYPE_EMOJIS[record.mealType] || escapeHtml(record.mealType)
+  const mealTypeDisplay = first.mealType
+    ? MEAL_TYPE_EMOJIS[first.mealType] || escapeHtml(first.mealType)
     : "";
-  const memo = record.memo
-    ? `<p class="history-memo">${escapeHtml(record.memo)}</p>`
+  const memo = first.memo
+    ? `<p class="history-memo">${escapeHtml(first.memo)}</p>`
     : "";
+  const totalEnergy = records.reduce(
+    (sum, record) =>
+      sum + (typeof record.energy === "number" ? record.energy : 0),
+    0,
+  );
+  const totalEnergyHtml =
+    records.length > 1 && totalEnergy > 0
+      ? `<p class="history-total-energy">合計 約${totalEnergy}kcal</p>`
+      : "";
 
   item.innerHTML = `
     <div class="history-item-main">
       <div>
-        <h3>${record.isFirstTime ? "🎉 " : ""}${escapeHtml(record.foodName || "未入力")}</h3>
-        <p class="history-amount">${escapeHtml(amountParts.join(" / ") || "量未入力")}</p>
-        ${reactionDisplay ? `<p class="history-reaction-line"><span class="history-reaction" aria-label="反応: ${escapeHtml(record.reaction)}">${reactionDisplay}</span></p>` : ""}
-        ${mealTypeDisplay ? `<p class="history-meal-type">${mealTypeDisplay} ${escapeHtml(record.mealType)}</p>` : ""}
+        <div class="history-food-list">
+          ${records.map(renderFoodRow).join("")}
+        </div>
+        ${totalEnergyHtml}
+        ${reactionDisplay ? `<p class="history-reaction-line"><span class="history-reaction" aria-label="反応: ${escapeHtml(first.reaction)}">${reactionDisplay}</span></p>` : ""}
+        ${mealTypeDisplay ? `<p class="history-meal-type">${mealTypeDisplay} ${escapeHtml(first.mealType)}</p>` : ""}
         ${memo}
-        ${record.parsedDate ? `<time class="history-time" datetime="${record.parsedDate.toISOString()}">${formatTime(record.parsedDate)}</time>` : ""}
+        ${first.parsedDate ? `<time class="history-time" datetime="${first.parsedDate.toISOString()}">${formatTime(first.parsedDate)}</time>` : ""}
       </div>
     </div>
   `;
@@ -214,7 +259,9 @@ function renderHistory(records) {
           : formatDateHeading(dateRecords[0].parsedDate);
       section.append(heading);
 
-      dateRecords.forEach((record) => section.append(createRecordItem(record)));
+      groupSubmissions(dateRecords).forEach((records) =>
+        section.append(createRecordItem(records)),
+      );
       historyList.append(section);
     });
 }
