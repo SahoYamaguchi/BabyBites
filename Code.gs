@@ -145,6 +145,7 @@ function getRecords() {
   const sheet = getOrCreateSheet(SHEET_NAMES.records, HEADERS.records);
   const rows = getDataRows(sheet);
   const energyMap = getEnergyPer100gMap();
+  const tz = Session.getScriptTimeZone();
 
   const records = rows
     .map((row) => {
@@ -157,9 +158,13 @@ function getRecords() {
       const per100 = energyMap[foodName];
       const energy =
         per100 && grams > 0 ? Math.round((grams / 100) * per100) : null;
+      const date =
+        row[0] instanceof Date
+          ? Utilities.formatDate(row[0], tz, "yyyy-MM-dd'T'HH:mm")
+          : String(row[0] || "");
 
       return {
-        date: row[0] || "",
+        date,
         foodName: row[1] || "",
         amountLabel: row[2] || "",
         amountGram: row[3] || "",
@@ -171,7 +176,7 @@ function getRecords() {
         energy,
       };
     })
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
 
   return { success: true, records };
 }
@@ -651,6 +656,15 @@ const NUTRIENT_DEFINITIONS = [
     masterHeader: "ビタミンD",
     usesAbsorptionRate: false,
   },
+  {
+    key: "vitaminC",
+    label: "ビタミンC",
+    unit: "mg",
+    needHeader: "必要ビタミンC",
+    milkHeader: "母乳ビタミンC",
+    masterHeader: "ビタミンC",
+    usesAbsorptionRate: false,
+  },
 ];
 
 function getNutrientTargetGaps(ageBand) {
@@ -676,14 +690,17 @@ function getNutrientTargetGaps(ageBand) {
   NUTRIENT_DEFINITIONS.forEach((def) => {
     const needIndex = findHeaderIndex(headerRow, [def.needHeader]);
     const milkIndex = findHeaderIndex(headerRow, [def.milkHeader]);
-    if (needIndex === -1 || milkIndex === -1) {
+    if (
+      needIndex === -1 ||
+      milkIndex === -1 ||
+      String(row[needIndex]).trim() === ""
+    ) {
       gaps[def.key] = null;
       return;
     }
     const need = Number(row[needIndex]);
-    const milk = Number(row[milkIndex]);
-    gaps[def.key] =
-      Number.isNaN(need) || Number.isNaN(milk) ? null : need - milk;
+    const milk = Number(row[milkIndex]) || 0; // 母乳が空欄なら0扱い
+    gaps[def.key] = Number.isNaN(need) ? null : need - milk;
   });
 
   return gaps;
@@ -839,20 +856,27 @@ function getNutrientStatus(params) {
 
   NUTRIENT_DEFINITIONS.forEach((def) => {
     const gap = gaps[def.key];
-    if (gap === null || gap === undefined) {
-      result[def.key] = null;
-      return;
-    }
-
     const rawIntake = def.usesAbsorptionRate
       ? totals[def.key] * absorptionRate
       : totals[def.key];
-    const target = gap * days;
+    const intake = Math.round(rawIntake * 100) / 100;
 
+    if (gap === null || gap === undefined) {
+      result[def.key] = {
+        label: def.label,
+        unit: def.unit,
+        intake,
+        target: null,
+        percentage: null,
+      };
+      return;
+    }
+
+    const target = gap * days;
     result[def.key] = {
       label: def.label,
       unit: def.unit,
-      intake: Math.round(rawIntake * 100) / 100,
+      intake,
       target: Math.round(target * 100) / 100,
       percentage: target > 0 ? Math.round((rawIntake / target) * 100) : null,
     };
@@ -892,7 +916,7 @@ const WRITE_ACTIONS = [
   "addMasterFood",
   "saveSetting",
 ];
-const API_TOKEN = "xxx"; // 例: 'babybites-9f3k2x'
+const API_TOKEN = "2vN9mP8xR4wK7zL3jT1q"; // 例: 'babybites-9f3k2x'
 
 function checkRateLimit() {
   const cache = CacheService.getScriptCache();

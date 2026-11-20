@@ -3,7 +3,15 @@ import { getDailyEnergy, getNutrientStatus } from "./api.js";
 const periodInputs = document.querySelectorAll('input[name="period"]');
 const nutritionStatus = document.querySelector("#nutrition-status");
 
-const NUTRIENT_ORDER = ["energy", "iron", "protein", "zinc", "calcium", "vitaminD"];
+const NUTRIENT_ORDER = [
+  "energy",
+  "iron",
+  "protein",
+  "zinc",
+  "calcium",
+  "vitaminD",
+  "vitaminC",
+];
 
 let selectedPeriod = "day";
 
@@ -26,10 +34,14 @@ function renderNutrientCard(data) {
   }
 
   if (data.target === null || data.target === undefined) {
+    // 目標(摂取基準マスタ)が未設定の栄養素は、摂取量だけ表示する
     return `
       <div class="nutrient-card">
         <h3>${data.label}</h3>
-        <p class="food-info-empty">まだデータが揃っていません。</p>
+        <p class="nutrient-values">
+          <span class="nutrient-intake">${data.intake ?? 0}${data.unit}</span>
+          <span class="nutrient-target"> / 目標 未設定</span>
+        </p>
       </div>
     `;
   }
@@ -66,11 +78,14 @@ async function loadStatus() {
       return;
     }
 
-    const unmeasuredNote = data.unmeasuredCount > 0
-      ? `<p class="helper-text">グラム数・さじ杯数が未入力の記録が${data.unmeasuredCount}件あり、集計に含まれていません。</p>`
-      : "";
+    const unmeasuredNote =
+      data.unmeasuredCount > 0
+        ? `<p class="helper-text">グラム数・さじ杯数が未入力の記録が${data.unmeasuredCount}件あり、集計に含まれていません。</p>`
+        : "";
 
-    const cards = NUTRIENT_ORDER.map((key) => renderNutrientCard(data[key])).join("");
+    const cards = NUTRIENT_ORDER.map((key) =>
+      renderNutrientCard(data[key]),
+    ).join("");
 
     nutritionStatus.innerHTML = `
       <p class="helper-text">対象月齢帯: ${data.ageBand}か月</p>
@@ -105,7 +120,9 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 
 function svgEl(name, attrs = {}) {
   const node = document.createElementNS(SVG_NS, name);
-  Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, String(value)));
+  Object.entries(attrs).forEach(([key, value]) =>
+    node.setAttribute(key, String(value)),
+  );
   return node;
 }
 
@@ -136,20 +153,46 @@ function renderEnergyChart() {
   const plotHeight = height - margin.top - margin.bottom;
 
   const targets = trendData.map((d) => d.target).filter((t) => t !== null);
-  const maxValue = niceCeil(Math.max(...trendData.map((d) => d.energy), ...targets, 0) * 1.1);
+  const maxValue = niceCeil(
+    Math.max(...trendData.map((d) => d.energy), ...targets, 0) * 1.1,
+  );
 
-  const xAt = (index) => margin.left + (trendData.length === 1 ? plotWidth / 2 : (plotWidth * index) / (trendData.length - 1));
-  const yAt = (value) => margin.top + plotHeight - (value / maxValue) * plotHeight;
+  const xAt = (index) =>
+    margin.left +
+    (trendData.length === 1
+      ? plotWidth / 2
+      : (plotWidth * index) / (trendData.length - 1));
+  const yAt = (value) =>
+    margin.top + plotHeight - (value / maxValue) * plotHeight;
 
-  const svg = svgEl("svg", { viewBox: `0 0 ${width} ${height}`, width, height, role: "img", "aria-label": `直近${trendDays}日の摂取エネルギー(kcal)の推移` });
+  const svg = svgEl("svg", {
+    viewBox: `0 0 ${width} ${height}`,
+    width,
+    height,
+    role: "img",
+    "aria-label": `直近${trendDays}日の摂取エネルギー(kcal)の推移`,
+  });
   svg.classList.add("energy-svg");
 
   // 横罫線(4分割)と縦軸ラベル
   for (let i = 0; i <= 4; i += 1) {
     const value = (maxValue / 4) * i;
     const y = yAt(value);
-    svg.append(svgEl("line", { x1: margin.left, x2: width - margin.right, y1: y, y2: y, class: "chart-grid" }));
-    const label = svgEl("text", { x: margin.left - 6, y: y + 4, "text-anchor": "end", class: "chart-axis-text" });
+    svg.append(
+      svgEl("line", {
+        x1: margin.left,
+        x2: width - margin.right,
+        y1: y,
+        y2: y,
+        class: "chart-grid",
+      }),
+    );
+    const label = svgEl("text", {
+      x: margin.left - 6,
+      y: y + 4,
+      "text-anchor": "end",
+      class: "chart-axis-text",
+    });
     label.textContent = Math.round(value);
     svg.append(label);
   }
@@ -160,21 +203,42 @@ function renderEnergyChart() {
     if (index % labelEvery !== 0 && index !== trendData.length - 1) {
       return;
     }
-    const label = svgEl("text", { x: xAt(index), y: height - 8, "text-anchor": "middle", class: "chart-axis-text" });
+    const label = svgEl("text", {
+      x: xAt(index),
+      y: height - 8,
+      "text-anchor": "middle",
+      class: "chart-axis-text",
+    });
     label.textContent = formatShortDate(d.date);
     svg.append(label);
   });
 
   // 目標ライン
   const targetPoints = trendData
-    .map((d, index) => (d.target === null ? null : `${xAt(index)},${yAt(d.target)}`))
+    .map((d, index) =>
+      d.target === null ? null : `${xAt(index)},${yAt(d.target)}`,
+    )
     .filter(Boolean);
   if (targetPoints.length > 1) {
-    svg.append(svgEl("polyline", { points: targetPoints.join(" "), class: "chart-target-line", fill: "none" }));
+    svg.append(
+      svgEl("polyline", {
+        points: targetPoints.join(" "),
+        class: "chart-target-line",
+        fill: "none",
+      }),
+    );
   }
-  const lastTargetIndex = trendData.reduce((found, d, i) => (d.target === null ? found : i), -1);
+  const lastTargetIndex = trendData.reduce(
+    (found, d, i) => (d.target === null ? found : i),
+    -1,
+  );
   if (lastTargetIndex !== -1) {
-    const targetLabel = svgEl("text", { x: width - margin.right, y: yAt(trendData[lastTargetIndex].target) - 6, "text-anchor": "end", class: "chart-axis-text" });
+    const targetLabel = svgEl("text", {
+      x: width - margin.right,
+      y: yAt(trendData[lastTargetIndex].target) - 6,
+      "text-anchor": "end",
+      class: "chart-axis-text",
+    });
     targetLabel.textContent = `目標 ${trendData[lastTargetIndex].target}kcal`;
     svg.append(targetLabel);
   }
@@ -195,18 +259,36 @@ function renderEnergyChart() {
   }
   segments.forEach((points) => {
     if (points.length > 1) {
-      svg.append(svgEl("polyline", { points: points.join(" "), class: "chart-line", fill: "none" }));
+      svg.append(
+        svgEl("polyline", {
+          points: points.join(" "),
+          class: "chart-line",
+          fill: "none",
+        }),
+      );
     }
   });
 
   trendData.forEach((d, index) => {
     if (d.recordCount > 0) {
-      svg.append(svgEl("circle", { cx: xAt(index), cy: yAt(d.energy), r: 4, class: "chart-dot" }));
+      svg.append(
+        svgEl("circle", {
+          cx: xAt(index),
+          cy: yAt(d.energy),
+          r: 4,
+          class: "chart-dot",
+        }),
+      );
     }
   });
 
   // ホバー: 十字線とツールチップ
-  const crosshair = svgEl("line", { y1: margin.top, y2: margin.top + plotHeight, class: "chart-crosshair", visibility: "hidden" });
+  const crosshair = svgEl("line", {
+    y1: margin.top,
+    y2: margin.top + plotHeight,
+    class: "chart-crosshair",
+    visibility: "hidden",
+  });
   svg.append(crosshair);
 
   const tooltip = document.createElement("div");
@@ -262,9 +344,10 @@ function renderEnergyChart() {
 
   const note = document.createElement("p");
   note.className = "helper-text";
-  note.textContent = targets.length > 0
-    ? "細い線は1日の目標(必要量−母乳)です。記録のない日は線をつなぎません。栄養素マスタに登録がない食材は含まれません。"
-    : "生年月日を設定すると目標ラインが表示されます。記録のない日は線をつなぎません。";
+  note.textContent =
+    targets.length > 0
+      ? "細い線は1日の目標(必要量−母乳)です。記録のない日は線をつなぎません。栄養素マスタに登録がない食材は含まれません。"
+      : "生年月日を設定すると目標ラインが表示されます。記録のない日は線をつなぎません。";
   energyChartEl.append(note);
 
   // 表ビュー(ホバーできない環境・読み上げ用)
@@ -283,7 +366,11 @@ function renderEnergyChart() {
   table.append(headRow);
   [...trendData].reverse().forEach((d) => {
     const tr = document.createElement("tr");
-    [formatShortDate(d.date), d.recordCount > 0 ? d.energy : "記録なし", d.target ?? "-"].forEach((value) => {
+    [
+      formatShortDate(d.date),
+      d.recordCount > 0 ? d.energy : "記録なし",
+      d.target ?? "-",
+    ].forEach((value) => {
       const td = document.createElement("td");
       td.textContent = value;
       tr.append(td);
