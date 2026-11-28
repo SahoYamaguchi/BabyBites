@@ -192,7 +192,7 @@ function addFood(params) {
   let foods = getFoodNames(sheet); // 上から順(=新しい順になる想定)
   foods = foods.filter((name) => name !== foodName); // 既存のものは一旦除去
   foods.unshift(foodName); // 先頭に追加
-  foods = foods.slice(0, 12); // 最新12件だけ残す
+  foods = foods.slice(0, 25); // 最新25件だけ残す
 
   const lastRow = sheet.getLastRow();
   if (lastRow > 1) {

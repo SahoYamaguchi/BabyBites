@@ -18,7 +18,6 @@
         <a href="foods.html">図鑑</a>
         <a href="insta.html">投稿</a>
         <a href="nutrition.html">栄養素</a>
-        <a href="recipe.html">レシピ</a>
         <a href="settings.html">設定</a>
       </nav>
     </header>
@@ -53,7 +52,7 @@
         <div class="field-group">
           <span class="field-label">記録する食材</span>
           <p class="helper-text">
-            上の「履歴」「食材を探す」から選ぶと、ここに追加されます。複数選べます。グラム数かさじ杯数のどちらかを入力してください(両方入力した場合はグラム数を使用します)。
+            上の「履歴」「食材を探す」から選ぶと、ここに追加されます。複数選べます。各食材のグラム数と、食べた割合を入力してください。
           </p>
           <div class="item-list" id="selected-items" aria-live="polite"></div>
         </div>
@@ -218,6 +217,15 @@
           id="food-history-modal-list"
           aria-live="polite"
         ></div>
+        <div class="modal-done-bar">
+          <button
+            class="primary-button"
+            id="food-history-modal-done"
+            type="button"
+          >
+            完了
+          </button>
+        </div>
       </div>
     </div>
 

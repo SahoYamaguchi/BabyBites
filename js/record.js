@@ -44,6 +44,7 @@ const foodHistoryModalInput = document.querySelector(
   "#food-history-modal-input",
 );
 const foodHistoryModalList = document.querySelector("#food-history-modal-list");
+const foodHistoryModalDone = document.querySelector("#food-history-modal-done");
 
 const quickAddDetails = document.querySelector("#quick-add");
 const quickAddName = document.querySelector("#quick-add-name");
@@ -52,7 +53,7 @@ const quickAddButton = document.querySelector("#quick-add-button");
 const quickAddStatus = document.querySelector("#quick-add-status");
 
 let recordedFoods = []; // これまで記録した食材(履歴モーダル用)
-let selectedItems = []; // [{ foodName, portions: [{ spoon, gram, ratio(0〜100の数字の文字列) }] }] まとめて記録する食材
+let selectedItems = []; // [{ foodName, portions: [{ gram, ratio(0〜100の数字の文字列) }] }] まとめて記録する食材
 // 1つの食材に複数の「量×割合」を入力できる(例: 50gの50% と 30gの100%)。記録するときに合計グラムへ変換する。
 let selectedMealType = "";
 let selectedReaction = "";
@@ -103,8 +104,6 @@ function escapeHtml(value) {
   });
 }
 
-const SPOON_OPTIONS = ["0.5", "1", "1.5", "2", "2.5", "3", "3.5", "4"];
-
 function hasItem(foodName) {
   return selectedItems.some((item) => item.foodName === foodName);
 }
@@ -143,18 +142,6 @@ function renderSelectedItems() {
       const fields = document.createElement("div");
       fields.className = "item-row-fields";
 
-      const spoonSelect = document.createElement("select");
-      spoonSelect.setAttribute("aria-label", `${item.foodName}のさじ杯数`);
-      spoonSelect.append(new Option("さじ 未選択", ""));
-      SPOON_OPTIONS.forEach((value) =>
-        spoonSelect.append(new Option(`${value}杯`, value)),
-      );
-      spoonSelect.value = portion.spoon;
-      spoonSelect.addEventListener("change", () => {
-        portion.spoon = spoonSelect.value;
-        updateItemTotal(item, totalEl);
-      });
-
       const gramInput = document.createElement("input");
       gramInput.type = "number";
       gramInput.inputMode = "decimal";
@@ -186,7 +173,7 @@ function renderSelectedItems() {
       });
       ratioWrap.append("食べた割合", ratioInput, "%");
 
-      fields.append(spoonSelect, gramInput, ratioWrap);
+      fields.append(gramInput, ratioWrap);
 
       if (item.portions.length > 1) {
         const removePortion = document.createElement("button");
@@ -210,8 +197,7 @@ function renderSelectedItems() {
     const addPortionButton = document.createElement("button");
     addPortionButton.type = "button";
     addPortionButton.className = "secondary-button add-portion-button";
-    addPortionButton.textContent =
-      "＋ 別の割合を追加(例: 50gの50% と 30gの100%)";
+    addPortionButton.textContent = "＋ 別の割合を追加";
     addPortionButton.addEventListener("click", () => {
       item.portions.push(newPortion());
       renderSelectedItems();
@@ -227,16 +213,12 @@ function renderSelectedItems() {
 }
 
 function newPortion() {
-  return { spoon: "", gram: "", ratio: "100" };
+  return { gram: "", ratio: "100" };
 }
 
-// 1つの「量×割合」を実際に食べたグラム数にする(グラム優先。さじ1杯=5g)。量が未入力なら null。
+// 1つの「量×割合」を実際に食べたグラム数にする。量が未入力なら null。
 function portionGrams(portion) {
-  const base = portion.gram
-    ? Number(portion.gram)
-    : portion.spoon
-      ? Number(portion.spoon) * 5
-      : null;
+  const base = portion.gram ? Number(portion.gram) : null;
   if (base === null || Number.isNaN(base)) {
     return null;
   }
@@ -372,17 +354,31 @@ function renderFoodHistoryModalList() {
     return;
   }
 
+  // 履歴の食材は具体的な食材名(例: 10倍粥)なので、濃度選択を挟まず、そのまま追加/解除する。
+  // 複数選べるように、選んでもモーダルは閉じない(「完了」か×で閉じる)。
   filtered.forEach((food) => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "food-button";
     button.textContent = food;
+    button.setAttribute("aria-pressed", String(hasItem(food)));
     button.addEventListener("click", () => {
-      closeFoodHistoryModal();
-      handleFoodSelection(food);
+      if (hasItem(food)) {
+        removeItem(food);
+      } else {
+        addItem(food);
+      }
+      button.setAttribute("aria-pressed", String(hasItem(food)));
+      refreshHistoryDone();
     });
     foodHistoryModalList.append(button);
   });
+  refreshHistoryDone();
+}
+
+function refreshHistoryDone() {
+  foodHistoryModalDone.textContent =
+    selectedItems.length > 0 ? `完了(${selectedItems.length}件選択中)` : "完了";
 }
 
 async function loadRecordedFoodsIfNeeded() {
@@ -412,6 +408,7 @@ function closeFoodHistoryModal() {
 
 openFoodHistoryButton.addEventListener("click", openFoodHistoryModal);
 foodHistoryModalClose.addEventListener("click", closeFoodHistoryModal);
+foodHistoryModalDone.addEventListener("click", closeFoodHistoryModal);
 foodHistoryModal.addEventListener("click", (event) => {
   if (event.target === foodHistoryModal) {
     closeFoodHistoryModal();
@@ -778,11 +775,11 @@ form.addEventListener("submit", async (event) => {
   }
 
   const missing = selectedItems.find((item) =>
-    item.portions.some((portion) => !portion.gram && !portion.spoon),
+    item.portions.some((portion) => !portion.gram || Number(portion.gram) <= 0),
   );
   if (missing) {
     showMessage(
-      `「${missing.foodName}」のグラム数かさじ杯数を入力してください。`,
+      `「${missing.foodName}」のグラム数を入力してください。`,
       "error",
     );
     return;
@@ -805,7 +802,7 @@ form.addEventListener("submit", async (event) => {
     return;
   }
 
-  // 量が1つだけの食材は、これまで通り(さじ/グラム+割合)で記録する。
+  // 量が1つだけの食材は、グラム数と割合のまま記録する。
   // 複数の量(例: 50gの50% と 30gの100%)がある食材は、割合を反映した合計グラム(55g)に変換して1件で記録する。
   const items = selectedItems.map((item) => {
     if (item.portions.length === 1) {
@@ -814,7 +811,7 @@ form.addEventListener("submit", async (event) => {
         foodName: item.foodName,
         amountLabel: `${portion.ratio === "" ? 100 : Number(portion.ratio)}%`,
         amountGram: portion.gram ? Number(portion.gram) : "",
-        spoonCount: portion.spoon,
+        spoonCount: "",
       };
     }
     const total = item.portions.reduce(
