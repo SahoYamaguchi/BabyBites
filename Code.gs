@@ -93,6 +93,8 @@ function handleRequest(params) {
         return jsonResponse(addFood(params));
       case "addMasterFood":
         return jsonResponse(addMasterFood(params));
+      case "addMixFood":
+        return jsonResponse(addMixFood(params));
       case "getFoodInfo":
         return jsonResponse(getFoodInfo(params));
       case "getFoodMaster":
@@ -404,6 +406,8 @@ function getFoodMaster() {
     return { success: true, foods: [] };
   }
 
+  const nutrientMap = getNutrientMap();
+
   const foods = values.slice(1).reduce((items, row) => {
     const name = String(row[nameIndex] || "").trim();
     if (!name) {
@@ -417,7 +421,12 @@ function getFoodMaster() {
       displayGroupIndex === -1
         ? ""
         : String(row[displayGroupIndex] || "").trim();
-    items.push({ name, category, displayGroup: displayGroupRaw || name });
+    items.push({
+      name,
+      category,
+      displayGroup: displayGroupRaw || name,
+      hasNutrients: name in nutrientMap,
+    });
     return items;
   }, []);
 
@@ -730,6 +739,71 @@ function getNutrientPer100g(foodName) {
   return perNutrient;
 }
 
+// 栄養素マスタを1回だけ読んで {食材名: {energy, iron, ...}} にする(記録1件ごとにシートを読み直さない)
+function getNutrientMap() {
+  const sheet = getOrCreateSheet(SHEET_NAMES.nutrients, HEADERS.nutrients);
+  const values = sheet.getDataRange().getValues();
+  const map = {};
+  if (values.length < 2) {
+    return map;
+  }
+  const headerRow = values[0].map((h) => String(h || "").trim());
+  const nameIndex = findHeaderIndex(headerRow, ["食材名マスタ", "食材名"]);
+  const indexes = NUTRIENT_DEFINITIONS.map((def) =>
+    findHeaderIndex(headerRow, [def.masterHeader]),
+  );
+
+  values.slice(1).forEach((row) => {
+    const name = String(row[nameIndex] || "").trim();
+    if (!name || name in map) {
+      return;
+    }
+    const perNutrient = {};
+    NUTRIENT_DEFINITIONS.forEach((def, i) => {
+      perNutrient[def.key] =
+        indexes[i] === -1 ? 0 : Number(row[indexes[i]]) || 0;
+    });
+    map[name] = perNutrient;
+  });
+  return map;
+}
+
+// 記録シートを「下(新しい方)から」読み、startDate より前の記録だけの塊に当たったら止める。
+// 記録は基本的に追記順なので、直近の数日分を見るだけなら全件を読まずに済む。
+// 日付を後から過去に入力した場合に備えて、1行ずつではなく塊(150行)単位で判定する。
+function readRecordRowsSince(sheet, startDate) {
+  const lastRow = sheet.getLastRow();
+  const lastColumn = sheet.getLastColumn();
+  if (lastRow < 2 || lastColumn < 1) {
+    return { headerRow: [], rows: [] };
+  }
+  const headerRow = sheet
+    .getRange(1, 1, 1, lastColumn)
+    .getValues()[0]
+    .map((h) => String(h || "").trim());
+  const dateIndex = findHeaderIndex(headerRow, ["日時"]);
+  const CHUNK = 150;
+  let rows = [];
+  let endRow = lastRow;
+
+  while (endRow >= 2) {
+    const firstRow = Math.max(2, endRow - CHUNK + 1);
+    const chunk = sheet
+      .getRange(firstRow, 1, endRow - firstRow + 1, lastColumn)
+      .getValues();
+    rows = rows.concat(chunk);
+    const allOlder = chunk.every((row) => {
+      const date = new Date(row[dateIndex]);
+      return !Number.isNaN(date.getTime()) && date < startDate;
+    });
+    if (allOlder) {
+      break;
+    }
+    endRow = firstRow - 1;
+  }
+  return { headerRow, rows };
+}
+
 function getDateRangeForPeriod(dateStr, period) {
   const baseDate = new Date(`${dateStr}T00:00:00`);
   if (period === "week") {
@@ -810,13 +884,16 @@ function getNutrientStatus(params) {
   const { start, end, days } = getDateRangeForPeriod(dateStr, period);
 
   const recordSheet = getOrCreateSheet(SHEET_NAMES.records, HEADERS.records);
-  const values = recordSheet.getDataRange().getValues();
-  const headerRow = values[0].map((h) => String(h || "").trim());
+  const { headerRow, rows: recentRows } = readRecordRowsSince(
+    recordSheet,
+    start,
+  );
   const dateIndex = findHeaderIndex(headerRow, ["日時"]);
   const foodIndex = findHeaderIndex(headerRow, ["食材名"]);
   const gramIndex = findHeaderIndex(headerRow, ["グラム数"]);
   const spoonIndex = findHeaderIndex(headerRow, ["さじ杯数"]);
   const amountLabelIndex = findHeaderIndex(headerRow, ["量ラベル"]);
+  const nutrientMap = getNutrientMap();
 
   const totals = {};
   NUTRIENT_DEFINITIONS.forEach((def) => {
@@ -826,7 +903,7 @@ function getNutrientStatus(params) {
   const activeDates = new Set(); // 記録のある日(週の平均を出すための日数)
   const tz = Session.getScriptTimeZone();
 
-  values.slice(1).forEach((row) => {
+  recentRows.forEach((row) => {
     const recordDate = new Date(row[dateIndex]);
     if (recordDate < start || recordDate >= end) {
       return;
@@ -845,7 +922,7 @@ function getNutrientStatus(params) {
       return;
     }
 
-    const nutrientPer100g = getNutrientPer100g(foodName);
+    const nutrientPer100g = nutrientMap[foodName];
     if (!nutrientPer100g) {
       return;
     }
@@ -931,6 +1008,7 @@ const WRITE_ACTIONS = [
   "addRecords",
   "addFood",
   "addMasterFood",
+  "addMixFood",
   "saveSetting",
 ];
 const API_TOKEN = "2vN9mP8xR4wK7zL3jT1q"; // 例: 'babybites-9f3k2x'
@@ -1339,17 +1417,20 @@ function getDailyEnergy(params) {
   });
 
   const recordSheet = getOrCreateSheet(SHEET_NAMES.records, HEADERS.records);
-  const values = recordSheet.getDataRange().getValues();
+  const rangeStart = new Date(`${dateKeys[0]}T00:00:00`);
+  const { headerRow, rows: recentRows } = readRecordRowsSince(
+    recordSheet,
+    rangeStart,
+  );
 
-  if (values.length >= 2) {
-    const headerRow = values[0].map((h) => String(h || "").trim());
+  if (recentRows.length >= 1) {
     const dateIndex = findHeaderIndex(headerRow, ["日時"]);
     const foodIndex = findHeaderIndex(headerRow, ["食材名"]);
     const gramIndex = findHeaderIndex(headerRow, ["グラム数"]);
     const spoonIndex = findHeaderIndex(headerRow, ["さじ杯数"]);
     const labelIndex = findHeaderIndex(headerRow, ["量ラベル"]);
 
-    values.slice(1).forEach((row) => {
+    recentRows.forEach((row) => {
       const recordDate = new Date(row[dateIndex]);
       if (Number.isNaN(recordDate.getTime())) {
         return;
@@ -1393,4 +1474,146 @@ function testGetDailyEnergy() {
 
 function showConsistency() {
   Logger.log(JSON.stringify(checkMasterConsistency(), null, 2));
+}
+
+// ---------------------------------------------------------------
+// ミックス食材の登録
+// params: name(ミックス名), category(カテゴリ),
+//         items = JSON文字列 [{ name, grams, category? }, ...]  ← category は食材マスタにない食材のときだけ使う
+// 処理:
+//   1. 材料の栄養素を (グラム/100 × 100gあたり栄養素) で足し合わせ、合計グラムで割って「100gあたり」にする
+//   2. 食材マスタ(名前+カテゴリ)と栄養素マスタ(100gあたりの値)にミックスを登録する
+//   3. 食材マスタにない材料は、新規食材として食材マスタに追加する
+//   4. 栄養素マスタにない材料は、栄養0として計算し(重さには含める)、missingNutrients で返す
+// すでに栄養素マスタに同名の食材がある場合は登録せずエラーにする。
+// ---------------------------------------------------------------
+function addMixFood(params) {
+  const name = String(params.name || "").trim();
+  const category = String(params.category || "").trim();
+
+  if (!name) {
+    return { success: false, message: "ミックスの名前を入力してください" };
+  }
+  if (!MASTER_CATEGORIES.includes(category)) {
+    return { success: false, message: "invalid category" };
+  }
+
+  let items;
+  try {
+    items = JSON.parse(params.items || "[]");
+  } catch (e) {
+    return { success: false, message: "items is not valid JSON" };
+  }
+  if (!Array.isArray(items) || items.length < 2) {
+    return { success: false, message: "材料を2つ以上入力してください" };
+  }
+  if (items.length > 20) {
+    return { success: false, message: "材料が多すぎます(最大20)" };
+  }
+
+  const ingredients = items.map((item) => ({
+    name: String(item.name || "").trim(),
+    grams: Number(item.grams),
+    category: String(item.category || "").trim(),
+  }));
+  if (ingredients.some((i) => !i.name || !(i.grams > 0))) {
+    return {
+      success: false,
+      message: "材料の名前とグラム数(0より大きい数)を入力してください",
+    };
+  }
+  if (new Set(ingredients.map((i) => i.name)).size !== ingredients.length) {
+    return {
+      success: false,
+      message: "同じ食材が複数あります。1つにまとめてください",
+    };
+  }
+
+  const nutrientSheet = getOrCreateSheet(
+    SHEET_NAMES.nutrients,
+    HEADERS.nutrients,
+  );
+  const nutrientMap = getNutrientMap();
+  if (name in nutrientMap) {
+    return {
+      success: false,
+      message: `「${name}」はすでに栄養素マスタにあります。別の名前にしてください`,
+    };
+  }
+
+  // 合計を計算
+  const totals = {};
+  NUTRIENT_DEFINITIONS.forEach((def) => {
+    totals[def.key] = 0;
+  });
+  let totalGrams = 0;
+  const missingNutrients = [];
+
+  ingredients.forEach((ingredient) => {
+    totalGrams += ingredient.grams;
+    const per100 = nutrientMap[ingredient.name];
+    if (!per100) {
+      missingNutrients.push(ingredient.name);
+      return;
+    }
+    NUTRIENT_DEFINITIONS.forEach((def) => {
+      totals[def.key] += (ingredient.grams / 100) * per100[def.key];
+    });
+  });
+
+  const per100g = {};
+  NUTRIENT_DEFINITIONS.forEach((def) => {
+    per100g[def.key] =
+      Math.round((totals[def.key] / totalGrams) * 100 * 100) / 100;
+  });
+
+  // 食材マスタ: 食材マスタにない材料(新規食材)とミックス本体を追加
+  const masterNames = new Set(getFoodMaster().foods.map((food) => food.name));
+  const newIngredients = [];
+  ingredients.forEach((ingredient) => {
+    if (masterNames.has(ingredient.name)) {
+      return;
+    }
+    const result = addMasterFood({
+      name: ingredient.name,
+      category: MASTER_CATEGORIES.includes(ingredient.category)
+        ? ingredient.category
+        : "その他",
+    });
+    if (result.success && result.added) {
+      newIngredients.push(ingredient.name);
+    }
+  });
+  addMasterFood({ name, category });
+
+  // 栄養素マスタ: ミックスの100gあたりを追加
+  const headerRow = nutrientSheet
+    .getRange(1, 1, 1, nutrientSheet.getLastColumn())
+    .getValues()[0]
+    .map((h) => String(h || "").trim());
+  const newRow = new Array(headerRow.length).fill("");
+  const nameIndex = findHeaderIndex(headerRow, ["食材名マスタ", "食材名"]);
+  const sourceIndex = findHeaderIndex(headerRow, ["出典"]);
+  newRow[nameIndex] = name;
+  NUTRIENT_DEFINITIONS.forEach((def) => {
+    const index = findHeaderIndex(headerRow, [def.masterHeader]);
+    if (index !== -1) {
+      newRow[index] = per100g[def.key];
+    }
+  });
+  if (sourceIndex !== -1) {
+    newRow[sourceIndex] =
+      `ミックス: ${ingredients.map((i) => `${i.name}${i.grams}g`).join("+")}`;
+  }
+  nutrientSheet.appendRow(newRow);
+
+  return {
+    success: true,
+    name,
+    category,
+    totalGrams,
+    per100g,
+    missingNutrients,
+    newIngredients,
+  };
 }

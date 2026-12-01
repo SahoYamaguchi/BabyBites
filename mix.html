@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BabyBites - ミックス食材</title>
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <header class="app-header">
+      <div>
+        <p class="eyebrow">BabyBites</p>
+        <h1>ミックス食材を作る</h1>
+      </div>
+      <nav class="nav-links" aria-label="画面切り替え">
+        <a href="index.html">入力</a>
+        <a href="history.html">履歴</a>
+        <a href="foods.html">図鑑</a>
+        <a href="insta.html">投稿</a>
+        <a href="nutrition.html">栄養素</a>
+        <a href="recipe.html">レシピ</a>
+        <a aria-current="page" href="mix.html">ミックス</a>
+        <a href="settings.html">設定</a>
+      </nav>
+    </header>
+
+    <main class="container">
+      <form class="card record-form" id="mix-form">
+        <p class="helper-text">
+          複数の食材を合わせた「○○ミックス」を、新しい食材として登録します。材料のグラム数から、100gあたりの栄養素を計算して栄養素マスタに登録します(水分や加熱での変化は考えず、材料の合計グラムで割ります)。
+        </p>
+
+        <label class="field-group" for="mix-name">
+          <span class="field-label">ミックスの名前</span>
+          <input
+            id="mix-name"
+            type="text"
+            placeholder="例: しらす野菜ミックス"
+            autocomplete="off"
+            maxlength="30"
+            required
+          />
+        </label>
+
+        <label class="field-group" for="mix-category">
+          <span class="field-label">カテゴリ</span>
+          <select id="mix-category">
+            <option value="炭水化物">炭水化物</option>
+            <option value="野菜">野菜</option>
+            <option value="果物">果物</option>
+            <option value="タンパク質">タンパク質</option>
+            <option value="乳製品">乳製品</option>
+            <option value="ベビーフード">ベビーフード</option>
+            <option value="その他" selected>その他</option>
+          </select>
+        </label>
+
+        <div class="field-group">
+          <span class="field-label">材料</span>
+          <p class="helper-text">
+            食材名を入力すると候補が出ます。マスタにない名前は、新しい食材として食材マスタにも追加されます。
+          </p>
+          <div class="item-list" id="mix-rows"></div>
+          <button class="secondary-button" id="mix-add-row" type="button">
+            ＋ 材料を追加
+          </button>
+          <datalist id="mix-food-options"></datalist>
+        </div>
+
+        <div
+          class="status-message"
+          id="mix-status"
+          role="status"
+          aria-live="polite"
+        ></div>
+        <button class="primary-button" id="mix-submit" type="submit">
+          ミックスを登録する
+        </button>
+      </form>
+    </main>
+
+    <script type="module" src="js/mix.js"></script>
+  </body>
+</html>

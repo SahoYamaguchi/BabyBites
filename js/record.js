@@ -123,41 +123,40 @@ function renderSelectedItems() {
     const row = document.createElement("div");
     row.className = "item-row";
 
-    const head = document.createElement("div");
-    head.className = "item-row-head";
-    const name = document.createElement("strong");
-    name.textContent = item.foodName;
-    const removeButton = document.createElement("button");
-    removeButton.type = "button";
-    removeButton.className = "item-remove-button";
-    removeButton.setAttribute("aria-label", `${item.foodName}を外す`);
-    removeButton.textContent = "×";
-    removeButton.addEventListener("click", () => removeItem(item.foodName));
-    head.append(name, removeButton);
+    const totalEl = document.createElement("p");
+    totalEl.className = "helper-text portion-total";
 
-    const portionsWrap = document.createElement("div");
-    portionsWrap.className = "portion-list";
-
+    // 1行に「食材名 | g | % | ＋ | ×」を並べる。割合を追加したときは、量の行だけが下に増える。
     item.portions.forEach((portion, index) => {
-      const fields = document.createElement("div");
-      fields.className = "item-row-fields";
+      const line = document.createElement("div");
+      line.className = "item-line";
 
+      const name = document.createElement("strong");
+      name.className = "item-name";
+      if (index === 0) {
+        name.textContent = item.foodName;
+        name.title = item.foodName;
+      }
+
+      const gramWrap = document.createElement("label");
+      gramWrap.className = "unit-field";
       const gramInput = document.createElement("input");
       gramInput.type = "number";
       gramInput.inputMode = "decimal";
       gramInput.min = "0";
       gramInput.step = "any";
-      gramInput.placeholder = "g";
+      gramInput.placeholder = "量";
       gramInput.setAttribute("aria-label", `${item.foodName}のグラム数`);
       gramInput.value = portion.gram;
       gramInput.addEventListener("input", () => {
         portion.gram = gramInput.value.trim();
         updateItemTotal(item, totalEl);
       });
+      gramWrap.append(gramInput, "g");
 
       // 食べた割合は自由入力(0〜100の数字。空欄なら100%扱い)
       const ratioWrap = document.createElement("label");
-      ratioWrap.className = "ratio-field";
+      ratioWrap.className = "unit-field";
       const ratioInput = document.createElement("input");
       ratioInput.type = "number";
       ratioInput.inputMode = "decimal";
@@ -171,43 +170,53 @@ function renderSelectedItems() {
         portion.ratio = ratioInput.value.trim();
         updateItemTotal(item, totalEl);
       });
-      ratioWrap.append("食べた割合", ratioInput, "%");
+      ratioWrap.append(ratioInput, "%");
 
-      fields.append(gramInput, ratioWrap);
+      line.append(name, gramWrap, ratioWrap);
 
-      if (item.portions.length > 1) {
-        const removePortion = document.createElement("button");
-        removePortion.type = "button";
-        removePortion.className = "item-remove-button portion-remove-button";
-        removePortion.setAttribute(
+      const lastPortion = index === item.portions.length - 1;
+      if (lastPortion) {
+        const addPortionButton = document.createElement("button");
+        addPortionButton.type = "button";
+        addPortionButton.className = "item-icon-button";
+        addPortionButton.setAttribute(
+          "aria-label",
+          `${item.foodName}に別の割合を追加(例: 50gの50% と 30gの100%)`,
+        );
+        addPortionButton.title = "別の割合を追加";
+        addPortionButton.textContent = "＋";
+        addPortionButton.addEventListener("click", () => {
+          item.portions.push(newPortion());
+          renderSelectedItems();
+        });
+        line.append(addPortionButton);
+      }
+
+      // ×: 1行目は食材ごと外す。2行目以降は、その量だけ外す。
+      const removeButton = document.createElement("button");
+      removeButton.type = "button";
+      removeButton.className = "item-icon-button";
+      if (index === 0) {
+        removeButton.setAttribute("aria-label", `${item.foodName}を外す`);
+        removeButton.addEventListener("click", () => removeItem(item.foodName));
+      } else {
+        removeButton.setAttribute(
           "aria-label",
           `${item.foodName}の${index + 1}つ目の量を外す`,
         );
-        removePortion.textContent = "×";
-        removePortion.addEventListener("click", () => {
+        removeButton.addEventListener("click", () => {
           item.portions.splice(index, 1);
           renderSelectedItems();
         });
-        fields.append(removePortion);
       }
+      removeButton.textContent = "×";
+      line.append(removeButton);
 
-      portionsWrap.append(fields);
+      row.append(line);
     });
 
-    const addPortionButton = document.createElement("button");
-    addPortionButton.type = "button";
-    addPortionButton.className = "secondary-button add-portion-button";
-    addPortionButton.textContent = "＋ 別の割合を追加";
-    addPortionButton.addEventListener("click", () => {
-      item.portions.push(newPortion());
-      renderSelectedItems();
-    });
-
-    const totalEl = document.createElement("p");
-    totalEl.className = "helper-text portion-total";
     updateItemTotal(item, totalEl);
-
-    row.append(head, portionsWrap, totalEl, addPortionButton);
+    row.append(totalEl);
     selectedItemsEl.append(row);
   });
 }
@@ -286,6 +295,22 @@ function handleFoodSelection(foodName) {
   selectFood(foodName);
 }
 
+// 食事区分を選んだら、日時の「時刻」だけをプリセットにする(日付はそのまま)。おやつは変更しない。
+const MEAL_TIME_PRESETS = {
+  朝ごはん: "08:00",
+  昼ごはん: "12:30",
+  夜ごはん: "18:00",
+};
+
+function applyMealTimePreset(mealType) {
+  const time = MEAL_TIME_PRESETS[mealType];
+  if (!time) {
+    return;
+  }
+  const datePart = (dateTimeInput.value || formatDateTimeLocal()).slice(0, 10);
+  dateTimeInput.value = `${datePart}T${time}`;
+}
+
 function renderMealTypes() {
   mealTypeInput.value = selectedMealType;
   mealTypeButtons.forEach((button) => {
@@ -321,6 +346,7 @@ mealTypeButtons.forEach((button) => {
   button.addEventListener("click", () => {
     const mealType = button.dataset.mealType;
     selectedMealType = selectedMealType === mealType ? "" : mealType;
+    applyMealTimePreset(selectedMealType);
     renderMealTypes();
   });
 });

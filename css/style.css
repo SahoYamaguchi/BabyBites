@@ -1367,3 +1367,223 @@ body {
   margin: 0 0 8px;
   font-weight: 600;
 }
+
+/* ③ まとめて記録: 選んだ食材のカード(1行に「食材名 | g | % | ＋ | ×」) */
+.item-list {
+  display: grid;
+  gap: 6px;
+}
+.item-row {
+  border: 1px solid var(--border, #eadfd4);
+  border-radius: 10px;
+  padding: 4px 8px;
+  display: grid;
+  gap: 2px;
+  background: var(--card, #ffffff);
+  color: var(--text, #2c2825);
+}
+.item-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.item-name {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.unit-field {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--text, #2c2825);
+}
+.unit-field input {
+  width: 4.2em;
+  min-width: 0;
+  padding: 4px 6px;
+  background: #ffffff;
+  color: var(--text, #2c2825);
+  border: 1px solid var(--border, #eadfd4);
+  border-radius: 8px;
+  font-size: 14px;
+}
+.item-icon-button {
+  flex: 0 0 auto;
+  border: none;
+  background: var(--card, #ffffff);
+  font-size: 18px;
+  line-height: 1;
+  padding: 2px 6px;
+  cursor: pointer;
+  color: var(--text, #2c2825);
+}
+.portion-total {
+  margin: 0;
+  font-size: 12px;
+}
+
+/* ① 新しい食材の簡易追加(食材を探すモーダル内) */
+.quick-add {
+  border: 1px dashed var(--border, #cfcbc2);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 16px;
+  background: var(--card, #ffffff);
+  color: var(--text, #2c2825);
+}
+.quick-add summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.quick-add-fields {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+/* 食材を探す/履歴モーダル: 「完了」ボタンを下に固定 */
+.modal-done-bar {
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0 4px;
+  background: var(--card, #ffffff);
+}
+.modal-done-bar .primary-button {
+  width: 100%;
+}
+
+/* ② カロリー推移グラフ */
+.energy-chart {
+  margin-top: 16px;
+  transition: opacity 0.15s;
+}
+.energy-chart-plot {
+  position: relative;
+}
+.energy-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.energy-svg .chart-grid {
+  stroke: #e6e3dc;
+  stroke-width: 1;
+}
+.energy-svg .chart-axis-text {
+  fill: #6b6a66;
+  font-size: 11px;
+}
+.energy-svg .chart-line {
+  stroke: #2a78d6;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.energy-svg .chart-dot {
+  fill: #2a78d6;
+  stroke: #fcfcfb;
+  stroke-width: 2;
+}
+.energy-svg .chart-target-line {
+  stroke: #8a8984;
+  stroke-width: 1;
+}
+.energy-svg .chart-crosshair {
+  stroke: #8a8984;
+  stroke-width: 1;
+}
+.chart-tooltip {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  background: var(--card, #ffffff);
+  color: var(--text, #2c2825);
+  border: 1px solid var(--border, #e6e3dc);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  white-space: nowrap;
+}
+.chart-tooltip-value {
+  font-weight: 700;
+  font-size: 14px;
+}
+.chart-tooltip-date {
+  color: #6b6a66;
+}
+.chart-table-view {
+  margin-top: 8px;
+}
+.chart-table-view summary {
+  cursor: pointer;
+}
+.chart-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 8px;
+  font-size: 14px;
+}
+.chart-table th,
+.chart-table td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border, #e6e3dc);
+}
+
+/* 履歴: 1回の登録で複数食材をまとめて表示 */
+.history-food-list {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.history-food-row h3 {
+  margin: 0;
+}
+.history-food-row .history-amount {
+  margin: 2px 0 0;
+}
+.history-total-energy {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+
+/* ミックス食材ページ */
+.mix-name-input {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 4px 8px;
+  background: #ffffff;
+  color: var(--text, #2c2825);
+  border: 1px solid var(--border, #eadfd4);
+  border-radius: 8px;
+  font-size: 14px;
+}
+.mix-row-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mix-row-note .helper-text {
+  margin: 0;
+  font-size: 12px;
+}
+.mix-row-category {
+  padding: 4px 8px;
+  background: #ffffff;
+  color: var(--text, #2c2825);
+  border: 1px solid var(--border, #eadfd4);
+  border-radius: 8px;
+  font-size: 13px;
+}

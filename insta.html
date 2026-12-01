@@ -19,6 +19,7 @@
         <a aria-current="page" href="insta.html">投稿</a>
         <a href="nutrition.html">栄養素</a>
         <a href="recipe.html">レシピ</a>
+        <a href="mix.html">ミックス</a>
         <a href="settings.html">設定</a>
       </nav>
     </header>
@@ -32,15 +33,34 @@
         <div class="field-group" id="week-nav">
           <span class="field-label">表示する週</span>
           <div class="week-selector">
-            <button class="secondary-button" id="prev-week-button" type="button" aria-label="前の週">◀</button>
+            <button
+              class="secondary-button"
+              id="prev-week-button"
+              type="button"
+              aria-label="前の週"
+            >
+              ◀
+            </button>
             <span class="week-label" id="current-week-label">-</span>
-            <button class="secondary-button" id="next-week-button" type="button" aria-label="次の週">▶</button>
+            <button
+              class="secondary-button"
+              id="next-week-button"
+              type="button"
+              aria-label="次の週"
+            >
+              ▶
+            </button>
           </div>
         </div>
 
         <label class="field-group" for="insta-search">
           <span class="field-label">材料・要約で検索</span>
-          <input id="insta-search" type="search" placeholder="例: しらす" autocomplete="off" />
+          <input
+            id="insta-search"
+            type="search"
+            placeholder="例: しらす"
+            autocomplete="off"
+          />
         </label>
 
         <div class="insta-list" id="insta-list" aria-live="polite"></div>

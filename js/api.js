@@ -1,6 +1,7 @@
-export const GAS_API_URL = "https://script.google.com/macros/s/AKfycbyY32HRJlPQf8Kyx4Uobn8XD7LGyYwKTdGoQL2u9RZEgZY_fvyp-tqPH1nM-VZ_uo1k/exec";
+export const GAS_API_URL =
+  "https://script.google.com/macros/s/AKfycbyY32HRJlPQf8Kyx4Uobn8XD7LGyYwKTdGoQL2u9RZEgZY_fvyp-tqPH1nM-VZ_uo1k/exec";
 
-const API_TOKEN = '2vN9mP8xR4wK7zL3jT1q';
+const API_TOKEN = "2vN9mP8xR4wK7zL3jT1q";
 
 function buildApiUrl(action, params = {}) {
   ensureApiUrl();
@@ -17,7 +18,9 @@ function buildApiUrl(action, params = {}) {
 
 function ensureApiUrl() {
   if (!GAS_API_URL) {
-    throw new Error("GAS_API_URL is not configured. js/api.js の先頭でURLを設定してください。");
+    throw new Error(
+      "GAS_API_URL is not configured. js/api.js の先頭でURLを設定してください。",
+    );
   }
 }
 
@@ -57,17 +60,28 @@ export function getFoodMaster() {
   return requestJson(buildApiUrl("getFoodMaster"));
 }
 
-export function addRecord({ date, foodName, amountLabel, amountGram, spoonCount, mealType, reaction, memo }) {
-  return requestJson(buildApiUrl("addRecord", {
-    date,
-    foodName,
-    amountLabel,
-    amountGram,
-    spoonCount,
-    mealType,
-    reaction,
-    memo,
-  }));
+export function addRecord({
+  date,
+  foodName,
+  amountLabel,
+  amountGram,
+  spoonCount,
+  mealType,
+  reaction,
+  memo,
+}) {
+  return requestJson(
+    buildApiUrl("addRecord", {
+      date,
+      foodName,
+      amountLabel,
+      amountGram,
+      spoonCount,
+      mealType,
+      reaction,
+      memo,
+    }),
+  );
 }
 
 export function getSettings() {
@@ -90,16 +104,20 @@ export function getRecipes({ week, day, keyword } = {}) {
   return requestJson(buildApiUrl("getRecipes", { week, day, keyword }));
 }
 
-
 export function addMasterFood({ name, category }) {
   return requestJson(buildApiUrl("addMasterFood", { name, category }));
 }
- 
+
 export function addRecords({ date, mealType, reaction, memo, items }) {
-  return requestJson(buildApiUrl("addRecords", { date, mealType, reaction, memo, items }));
+  return requestJson(
+    buildApiUrl("addRecords", { date, mealType, reaction, memo, items }),
+  );
 }
- 
+
 export function getDailyEnergy({ days, date } = {}) {
   return requestJson(buildApiUrl("getDailyEnergy", { days, date }));
 }
- 
+
+export function addMixFood({ name, category, items }) {
+  return requestJson(buildApiUrl("addMixFood", { name, category, items }));
+}
