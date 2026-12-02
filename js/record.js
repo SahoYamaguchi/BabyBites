@@ -166,11 +166,52 @@ function renderSelectedItems() {
       ratioInput.placeholder = "100";
       ratioInput.setAttribute("aria-label", `${item.foodName}の食べた割合(%)`);
       ratioInput.value = portion.ratio;
+      ratioWrap.append(ratioInput, "%");
+
+      // 割合の候補: すでに入力した「別の食材(別の量)」の割合を、タップで入れられるようにする。
+      // 入力欄を触っている間だけ表示し、一度入力した割合を保存はしない。
+      const suggestEl = document.createElement("div");
+      suggestEl.className = "ratio-suggest";
+      suggestEl.hidden = true;
+      const updateSuggest = () => {
+        const own = ratioInput.value.trim();
+        const values = [
+          ...new Set(
+            selectedItems
+              .flatMap((other) =>
+                other.portions.filter((p) => p !== portion).map((p) => p.ratio),
+              )
+              .filter((value) => value !== "" && value !== own),
+          ),
+        ];
+        suggestEl.innerHTML = "";
+        values.forEach((value) => {
+          const chip = document.createElement("button");
+          chip.type = "button";
+          chip.className = "ratio-chip";
+          chip.textContent = `${value}%`;
+          chip.addEventListener("mousedown", (event) => event.preventDefault()); // 入力欄のフォーカスを外さない
+          chip.addEventListener("click", () => {
+            ratioInput.value = value;
+            portion.ratio = value;
+            updateItemTotal(item, totalEl);
+            updateSuggest();
+          });
+          suggestEl.append(chip);
+        });
+        suggestEl.hidden = values.length === 0;
+      };
       ratioInput.addEventListener("input", () => {
         portion.ratio = ratioInput.value.trim();
         updateItemTotal(item, totalEl);
+        updateSuggest();
       });
-      ratioWrap.append(ratioInput, "%");
+      ratioInput.addEventListener("focus", updateSuggest);
+      ratioInput.addEventListener("blur", () =>
+        window.setTimeout(() => {
+          suggestEl.hidden = true;
+        }, 250),
+      );
 
       line.append(name, gramWrap, ratioWrap);
 
@@ -212,7 +253,7 @@ function renderSelectedItems() {
       removeButton.textContent = "×";
       line.append(removeButton);
 
-      row.append(line);
+      row.append(line, suggestEl);
     });
 
     updateItemTotal(item, totalEl);

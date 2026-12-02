@@ -67,6 +67,24 @@
           <datalist id="mix-food-options"></datalist>
         </div>
 
+        <label class="field-group" for="mix-total">
+          <span class="field-label"
+            >完成後の総量(g) <span class="optional">任意</span></span
+          >
+          <input
+            id="mix-total"
+            type="number"
+            inputmode="decimal"
+            min="0"
+            step="any"
+            placeholder="空欄なら材料の合計"
+          />
+          <p class="helper-text" id="mix-sum-note">材料の合計: 0g</p>
+          <p class="helper-text">
+            100gあたりは、栄養素の合計をこの総量で割って計算します。水を足した・水分が飛んだなど、完成した量が材料の合計と違うときに入力してください。空欄なら材料のグラム数の合計で割ります。
+          </p>
+        </label>
+
         <div
           class="status-message"
           id="mix-status"

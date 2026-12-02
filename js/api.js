@@ -118,6 +118,10 @@ export function getDailyEnergy({ days, date } = {}) {
   return requestJson(buildApiUrl("getDailyEnergy", { days, date }));
 }
 
-export function addMixFood({ name, category, items }) {
-  return requestJson(buildApiUrl("addMixFood", { name, category, items }));
+export function addMixFood({ name, category, items, totalGrams }) {
+  const params = { name, category, items };
+  if (totalGrams !== undefined && totalGrams !== "") {
+    params.totalGrams = totalGrams;
+  }
+  return requestJson(buildApiUrl("addMixFood", params));
 }

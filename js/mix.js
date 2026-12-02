@@ -18,6 +18,8 @@ const addRowButton = document.querySelector("#mix-add-row");
 const optionsEl = document.querySelector("#mix-food-options");
 const statusEl = document.querySelector("#mix-status");
 const submitButton = document.querySelector("#mix-submit");
+const totalInput = document.querySelector("#mix-total");
+const sumNote = document.querySelector("#mix-sum-note");
 
 let masterFoods = new Map(); // 食材名 -> { category, hasNutrients }
 let rows = [newRow(), newRow()];
@@ -36,6 +38,14 @@ function escapeText(value) {
 }
 
 // 行ごとの注意書き(マスタにない食材 / 栄養データがない食材)
+function updateSumNote() {
+  const sum = rows.reduce(
+    (total, row) => total + (Number(row.gram) > 0 ? Number(row.gram) : 0),
+    0,
+  );
+  sumNote.textContent = `材料の合計: ${Math.round(sum * 10) / 10}g`;
+}
+
 function describeRow(row) {
   const name = row.name.trim();
   if (!name) {
@@ -133,12 +143,14 @@ function renderRows() {
     });
     gramInput.addEventListener("input", () => {
       row.gram = gramInput.value.trim();
+      updateSumNote();
     });
     updateNote();
 
     card.append(line, noteLine);
     rowsEl.append(card);
   });
+  updateSumNote();
 }
 
 addRowButton.addEventListener("click", () => {
@@ -218,6 +230,15 @@ form.addEventListener("submit", async (event) => {
     return;
   }
 
+  const totalText = totalInput.value.trim();
+  if (totalText !== "" && !(Number(totalText) > 0)) {
+    showStatus(
+      "完成後の総量は0より大きい数を入力してください(空欄でも構いません)。",
+      "error",
+    );
+    return;
+  }
+
   const items = filled.map((row) => {
     const itemName = row.name.trim();
     return {
@@ -234,6 +255,7 @@ form.addEventListener("submit", async (event) => {
       name,
       category: categorySelect.value,
       items: JSON.stringify(items),
+      totalGrams: totalText,
     });
 
     const notes = [];
@@ -246,7 +268,7 @@ form.addEventListener("submit", async (event) => {
       notes.push(`新しい食材として追加: ${data.newIngredients.join("、")}`);
     }
     showStatus(
-      `「${data.name}」を登録しました(合計${data.totalGrams}g)。100gあたり: ${formatPer100(data.per100g)}。${notes.join(" ")}`,
+      `「${data.name}」を登録しました(総量${data.totalGrams}g で割って計算)。100gあたり: ${formatPer100(data.per100g)}。${notes.join(" ")}`,
       "success",
     );
 
