@@ -125,3 +125,7 @@ export function addMixFood({ name, category, items, totalGrams }) {
   }
   return requestJson(buildApiUrl("addMixFood", params));
 }
+
+export function getTips({ week, keyword } = {}) {
+  return requestJson(buildApiUrl("getTips", { week, keyword }));
+}
