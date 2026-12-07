@@ -53,8 +53,15 @@ const quickAddButton = document.querySelector("#quick-add-button");
 const quickAddStatus = document.querySelector("#quick-add-status");
 
 let recordedFoods = []; // これまで記録した食材(履歴モーダル用)
-let selectedItems = []; // [{ foodName, portions: [{ gram, ratio(0〜100の数字の文字列) }] }] まとめて記録する食材
-// 1つの食材に複数の「量×割合」を入力できる(例: 50gの50% と 30gの100%)。記録するときに合計グラムへ変換する。
+// 「料理」ごとに食材を選ぶ。1つの料理の中の食材には、同じ「食べた割合」を共通で適用する。
+// 例: 一品目=卵がゆ(卵・粥)、二品目=野菜豆腐(野菜・豆腐)
+let nextDishId = 1;
+function newDish() {
+  return { id: nextDishId++, ratio: "100", total: "", eaten: "" }; // total/eaten: 作った総量(g)と食べた量(g)。入れると割合を自動計算する
+}
+let dishes = [newDish()];
+let activeDishId = dishes[0].id; // 「履歴」「食材を探す」で選んだ食材が追加される料理
+let selectedItems = []; // [{ foodName, dishId, gram }]
 let selectedMealType = "";
 let selectedReaction = "";
 let messageTimer;
@@ -104,204 +111,333 @@ function escapeHtml(value) {
   });
 }
 
+const DISH_NUMBERS = [
+  "一",
+  "二",
+  "三",
+  "四",
+  "五",
+  "六",
+  "七",
+  "八",
+  "九",
+  "十",
+];
+
+function dishLabel(dishId) {
+  const index = dishes.findIndex((dish) => dish.id === dishId);
+  return `${DISH_NUMBERS[index] || index + 1}品目`;
+}
+
 function hasItem(foodName) {
-  return selectedItems.some((item) => item.foodName === foodName);
+  return selectedItems.some(
+    (item) => item.dishId === activeDishId && item.foodName === foodName,
+  );
 }
 
-function renderSelectedItems() {
-  selectedItemsEl.innerHTML = "";
-
-  if (selectedItems.length === 0) {
-    const empty = document.createElement("p");
-    empty.className = "food-info-empty";
-    empty.textContent = "食材が選ばれていません。";
-    selectedItemsEl.append(empty);
-    return;
-  }
-
-  selectedItems.forEach((item) => {
-    const row = document.createElement("div");
-    row.className = "item-row";
-
-    const totalEl = document.createElement("p");
-    totalEl.className = "helper-text portion-total";
-
-    // 1行に「食材名 | g | % | ＋ | ×」を並べる。割合を追加したときは、量の行だけが下に増える。
-    item.portions.forEach((portion, index) => {
-      const line = document.createElement("div");
-      line.className = "item-line";
-
-      const name = document.createElement("strong");
-      name.className = "item-name";
-      if (index === 0) {
-        name.textContent = item.foodName;
-        name.title = item.foodName;
-      }
-
-      const gramWrap = document.createElement("label");
-      gramWrap.className = "unit-field";
-      const gramInput = document.createElement("input");
-      gramInput.type = "number";
-      gramInput.inputMode = "decimal";
-      gramInput.min = "0";
-      gramInput.step = "any";
-      gramInput.placeholder = "量";
-      gramInput.setAttribute("aria-label", `${item.foodName}のグラム数`);
-      gramInput.value = portion.gram;
-      gramInput.addEventListener("input", () => {
-        portion.gram = gramInput.value.trim();
-        updateItemTotal(item, totalEl);
-      });
-      gramWrap.append(gramInput, "g");
-
-      // 食べた割合は自由入力(0〜100の数字。空欄なら100%扱い)
-      const ratioWrap = document.createElement("label");
-      ratioWrap.className = "unit-field";
-      const ratioInput = document.createElement("input");
-      ratioInput.type = "number";
-      ratioInput.inputMode = "decimal";
-      ratioInput.min = "0";
-      ratioInput.max = "100";
-      ratioInput.step = "any";
-      ratioInput.placeholder = "100";
-      ratioInput.setAttribute("aria-label", `${item.foodName}の食べた割合(%)`);
-      ratioInput.value = portion.ratio;
-      ratioWrap.append(ratioInput, "%");
-
-      // 割合の候補: すでに入力した「別の食材(別の量)」の割合を、タップで入れられるようにする。
-      // 入力欄を触っている間だけ表示し、一度入力した割合を保存はしない。
-      const suggestEl = document.createElement("div");
-      suggestEl.className = "ratio-suggest";
-      suggestEl.hidden = true;
-      const updateSuggest = () => {
-        const own = ratioInput.value.trim();
-        const values = [
-          ...new Set(
-            selectedItems
-              .flatMap((other) =>
-                other.portions.filter((p) => p !== portion).map((p) => p.ratio),
-              )
-              .filter((value) => value !== "" && value !== own),
-          ),
-        ];
-        suggestEl.innerHTML = "";
-        values.forEach((value) => {
-          const chip = document.createElement("button");
-          chip.type = "button";
-          chip.className = "ratio-chip";
-          chip.textContent = `${value}%`;
-          chip.addEventListener("mousedown", (event) => event.preventDefault()); // 入力欄のフォーカスを外さない
-          chip.addEventListener("click", () => {
-            ratioInput.value = value;
-            portion.ratio = value;
-            updateItemTotal(item, totalEl);
-            updateSuggest();
-          });
-          suggestEl.append(chip);
-        });
-        suggestEl.hidden = values.length === 0;
-      };
-      ratioInput.addEventListener("input", () => {
-        portion.ratio = ratioInput.value.trim();
-        updateItemTotal(item, totalEl);
-        updateSuggest();
-      });
-      ratioInput.addEventListener("focus", updateSuggest);
-      ratioInput.addEventListener("blur", () =>
-        window.setTimeout(() => {
-          suggestEl.hidden = true;
-        }, 250),
-      );
-
-      line.append(name, gramWrap, ratioWrap);
-
-      const lastPortion = index === item.portions.length - 1;
-      if (lastPortion) {
-        const addPortionButton = document.createElement("button");
-        addPortionButton.type = "button";
-        addPortionButton.className = "item-icon-button";
-        addPortionButton.setAttribute(
-          "aria-label",
-          `${item.foodName}に別の割合を追加(例: 50gの50% と 30gの100%)`,
-        );
-        addPortionButton.title = "別の割合を追加";
-        addPortionButton.textContent = "＋";
-        addPortionButton.addEventListener("click", () => {
-          item.portions.push(newPortion());
-          renderSelectedItems();
-        });
-        line.append(addPortionButton);
-      }
-
-      // ×: 1行目は食材ごと外す。2行目以降は、その量だけ外す。
-      const removeButton = document.createElement("button");
-      removeButton.type = "button";
-      removeButton.className = "item-icon-button";
-      if (index === 0) {
-        removeButton.setAttribute("aria-label", `${item.foodName}を外す`);
-        removeButton.addEventListener("click", () => removeItem(item.foodName));
-      } else {
-        removeButton.setAttribute(
-          "aria-label",
-          `${item.foodName}の${index + 1}つ目の量を外す`,
-        );
-        removeButton.addEventListener("click", () => {
-          item.portions.splice(index, 1);
-          renderSelectedItems();
-        });
-      }
-      removeButton.textContent = "×";
-      line.append(removeButton);
-
-      row.append(line, suggestEl);
-    });
-
-    updateItemTotal(item, totalEl);
-    row.append(totalEl);
-    selectedItemsEl.append(row);
-  });
-}
-
-function newPortion() {
-  return { gram: "", ratio: "100" };
-}
-
-// 1つの「量×割合」を実際に食べたグラム数にする。量が未入力なら null。
-function portionGrams(portion) {
-  const base = portion.gram ? Number(portion.gram) : null;
-  if (base === null || Number.isNaN(base)) {
-    return null;
-  }
-  const ratio = portion.ratio === "" ? 100 : Number(portion.ratio);
-  return base * (ratio / 100);
+function activeCount() {
+  return selectedItems.filter((item) => item.dishId === activeDishId).length;
 }
 
 function roundGrams(value) {
   return Math.round(value * 10) / 10;
 }
 
-// 複数の量があるときだけ、合計グラムを表示する
-function updateItemTotal(item, totalEl) {
-  if (item.portions.length < 2) {
-    totalEl.textContent = "";
+// 1つの料理の「食べた割合」を決める。
+// 「食べた量」が入っていれば、食べた量 ÷ 総量(未入力なら材料のグラム合計)で自動計算する。なければ割合の欄(空欄は100%)。
+function resolveDishRatio(dish) {
+  const eatenText = dish.eaten.trim();
+  if (eatenText !== "") {
+    const dishItems = selectedItems.filter((item) => item.dishId === dish.id);
+    const sum = dishItems.reduce(
+      (total, item) => total + (Number(item.gram) || 0),
+      0,
+    );
+    const eaten = Number(eatenText);
+    const total = dish.total.trim() !== "" ? Number(dish.total) : sum;
+    if (!(eaten > 0) || !(total > 0)) {
+      return { error: "総量と食べた量は、0より大きい数を入力してください。" };
+    }
+    if (eaten > total) {
+      return { error: "食べた量が総量より多くなっています。" };
+    }
+    return {
+      ratio: Math.round((eaten / total) * 10000) / 100,
+      usedSum: dish.total.trim() === "" ? sum : null,
+    };
+  }
+  const ratioText = dish.ratio.trim();
+  if (ratioText === "") {
+    return { ratio: 100 };
+  }
+  const ratio = Number(ratioText);
+  if (Number.isNaN(ratio) || ratio <= 0 || ratio > 100) {
+    return { error: "食べた割合は 1〜100 の数字で入力してください。" };
+  }
+  return { ratio };
+}
+
+function unitField(input, unit) {
+  const wrap = document.createElement("label");
+  wrap.className = "unit-field";
+  wrap.append(input, unit);
+  return wrap;
+}
+
+function numberInput(placeholder, label, value) {
+  const input = document.createElement("input");
+  input.type = "number";
+  input.inputMode = "decimal";
+  input.min = "0";
+  input.step = "any";
+  input.placeholder = placeholder;
+  input.setAttribute("aria-label", label);
+  input.value = value;
+  return input;
+}
+
+function setActiveDish(dishId) {
+  if (activeDishId === dishId) {
     return;
   }
-  const values = item.portions.map(portionGrams).filter((v) => v !== null);
-  const total = values.reduce((sum, v) => sum + v, 0);
-  totalEl.textContent =
-    values.length > 0 ? `合計 ${roundGrams(total)}g として記録されます。` : "";
+  activeDishId = dishId;
+  selectedItemsEl.querySelectorAll(".dish-card").forEach((card) => {
+    card.classList.toggle("is-active", Number(card.dataset.dishId) === dishId);
+  });
+}
+
+function renderSelectedItems() {
+  selectedItemsEl.innerHTML = "";
+
+  dishes.forEach((dish) => {
+    const dishItems = selectedItems.filter((item) => item.dishId === dish.id);
+    const label = dishLabel(dish.id);
+
+    const card = document.createElement("div");
+    card.className = `item-row dish-card${dish.id === activeDishId ? " is-active" : ""}`;
+    card.dataset.dishId = String(dish.id);
+    card.addEventListener("focusin", () => setActiveDish(dish.id));
+
+    // 見出し: ○品目 と、料理ごと外すボタン
+    const head = document.createElement("div");
+    head.className = "item-line dish-head";
+    const title = document.createElement("strong");
+    title.className = "item-name";
+    title.textContent = label;
+    head.append(title);
+    if (dishes.length > 1) {
+      const removeDish = document.createElement("button");
+      removeDish.type = "button";
+      removeDish.className = "item-icon-button";
+      removeDish.setAttribute("aria-label", `${label}を外す`);
+      removeDish.textContent = "×";
+      removeDish.addEventListener("click", () => {
+        dishes = dishes.filter((d) => d.id !== dish.id);
+        selectedItems = selectedItems.filter((item) => item.dishId !== dish.id);
+        if (activeDishId === dish.id) {
+          activeDishId = dishes[dishes.length - 1].id;
+        }
+        renderSelectedItems();
+      });
+      head.append(removeDish);
+    }
+    card.append(head);
+
+    // 食材(グラム数は、この料理に入れた量)
+    dishItems.forEach((item) => {
+      const line = document.createElement("div");
+      line.className = "item-line";
+      const name = document.createElement("span");
+      name.className = "item-name";
+      name.textContent = item.foodName;
+      name.title = item.foodName;
+
+      const gramInput = numberInput(
+        "量",
+        `${item.foodName}のグラム数`,
+        item.gram,
+      );
+      gramInput.addEventListener("input", () => {
+        item.gram = gramInput.value.trim();
+        refreshDishNote();
+      });
+
+      const removeButton = document.createElement("button");
+      removeButton.type = "button";
+      removeButton.className = "item-icon-button";
+      removeButton.setAttribute("aria-label", `${item.foodName}を外す`);
+      removeButton.textContent = "×";
+      removeButton.addEventListener("click", () => {
+        selectedItems = selectedItems.filter((other) => other !== item);
+        renderSelectedItems();
+      });
+
+      line.append(name, unitField(gramInput, "g"), removeButton);
+      card.append(line);
+    });
+
+    if (dishItems.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "helper-text dish-empty";
+      empty.textContent = "食材を追加してください。";
+      card.append(empty);
+    }
+
+    const addFoodButton = document.createElement("button");
+    addFoodButton.type = "button";
+    addFoodButton.className = "secondary-button add-food-button";
+    addFoodButton.textContent = "＋ 食材を追加";
+    addFoodButton.addEventListener("click", () => {
+      activeDishId = dish.id;
+      openFoodSearchModal();
+    });
+    card.append(addFoodButton);
+
+    // 食べた割合(この料理の食材すべてに共通)
+    const ratioLine = document.createElement("div");
+    ratioLine.className = "item-line dish-ratio-line";
+    const ratioInput = numberInput(
+      "100",
+      `${label}の食べた割合(%)`,
+      dish.ratio,
+    );
+    ratioInput.max = "100";
+    const ratioLabel = document.createElement("span");
+    ratioLabel.className = "item-name";
+    ratioLabel.textContent = "食べた割合";
+    ratioLine.append(ratioLabel, unitField(ratioInput, "%"));
+
+    // 総量と食べた量から、割合を自動計算
+    const amountLine = document.createElement("div");
+    amountLine.className = "item-line dish-amount-line";
+    const totalInput = numberInput(
+      "総量",
+      `${label}の作った総量(g)`,
+      dish.total,
+    );
+    const eatenInput = numberInput(
+      "食べた量",
+      `${label}の食べた量(g)`,
+      dish.eaten,
+    );
+    const totalLabel = document.createElement("span");
+    totalLabel.className = "item-name";
+    totalLabel.textContent = "総量/食べた量";
+    amountLine.append(
+      totalLabel,
+      unitField(totalInput, ""),
+      unitField(eatenInput, "g"),
+    );
+
+    const note = document.createElement("p");
+    note.className = "helper-text dish-note";
+
+    const suggestEl = document.createElement("div");
+    suggestEl.className = "ratio-suggest";
+    suggestEl.hidden = true;
+
+    function refreshDishNote() {
+      if (dish.eaten.trim() === "") {
+        note.textContent = "総量と食べた量を入れると、割合を自動で計算します。";
+        return;
+      }
+      const result = resolveDishRatio(dish);
+      if (result.error) {
+        note.textContent = result.error;
+        return;
+      }
+      ratioInput.value = String(result.ratio);
+      dish.ratio = String(result.ratio);
+      note.textContent = `食べた割合 ${result.ratio}% として記録します${result.usedSum !== null ? `(総量は材料の合計 ${roundGrams(result.usedSum)}g)` : ""}。`;
+    }
+
+    function refreshSuggest() {
+      const own = ratioInput.value.trim();
+      const values = [
+        ...new Set(
+          dishes
+            .filter((other) => other.id !== dish.id)
+            .map((other) => other.ratio.trim())
+            .filter((v) => v !== "" && v !== own),
+        ),
+      ];
+      suggestEl.innerHTML = "";
+      values.forEach((value) => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "ratio-chip";
+        chip.textContent = `${value}%`;
+        chip.addEventListener("mousedown", (event) => event.preventDefault());
+        chip.addEventListener("click", () => {
+          ratioInput.value = value;
+          dish.ratio = value;
+          dish.total = "";
+          dish.eaten = "";
+          totalInput.value = "";
+          eatenInput.value = "";
+          refreshDishNote();
+          refreshSuggest();
+        });
+        suggestEl.append(chip);
+      });
+      suggestEl.hidden = values.length === 0;
+    }
+
+    // 割合を直接入れたら、総量/食べた量の入力はクリアする(割合の手入力を優先)
+    ratioInput.addEventListener("input", () => {
+      dish.ratio = ratioInput.value.trim();
+      dish.total = "";
+      dish.eaten = "";
+      totalInput.value = "";
+      eatenInput.value = "";
+      refreshDishNote();
+      refreshSuggest();
+    });
+    ratioInput.addEventListener("focus", refreshSuggest);
+    ratioInput.addEventListener("blur", () =>
+      window.setTimeout(() => {
+        suggestEl.hidden = true;
+      }, 250),
+    );
+    totalInput.addEventListener("input", () => {
+      dish.total = totalInput.value.trim();
+      refreshDishNote();
+    });
+    eatenInput.addEventListener("input", () => {
+      dish.eaten = eatenInput.value.trim();
+      refreshDishNote();
+    });
+
+    refreshDishNote();
+    card.append(ratioLine, suggestEl, amountLine, note);
+    selectedItemsEl.append(card);
+  });
+
+  const addDishButton = document.createElement("button");
+  addDishButton.type = "button";
+  addDishButton.className = "secondary-button add-dish-button";
+  addDishButton.textContent = "＋ 料理を追加(○品目)";
+  addDishButton.addEventListener("click", () => {
+    const dish = newDish();
+    dishes.push(dish);
+    activeDishId = dish.id;
+    renderSelectedItems();
+  });
+  selectedItemsEl.append(addDishButton);
 }
 
 function addItem(foodName) {
   if (!foodName || hasItem(foodName)) {
     return;
   }
-  selectedItems.push({ foodName, portions: [newPortion()] });
+  selectedItems.push({ foodName, dishId: activeDishId, gram: "" });
   renderSelectedItems();
 }
 
 function removeItem(foodName) {
-  selectedItems = selectedItems.filter((item) => item.foodName !== foodName);
+  selectedItems = selectedItems.filter(
+    (item) => !(item.dishId === activeDishId && item.foodName === foodName),
+  );
   renderSelectedItems();
 }
 
@@ -375,6 +511,8 @@ function renderReactions() {
 function resetForm() {
   form.reset();
   selectedItems = [];
+  dishes = [newDish()];
+  activeDishId = dishes[0].id;
   selectedMealType = "";
   selectedReaction = "";
   dateTimeInput.value = formatDateTimeLocal();
@@ -445,7 +583,7 @@ function renderFoodHistoryModalList() {
 
 function refreshHistoryDone() {
   foodHistoryModalDone.textContent =
-    selectedItems.length > 0 ? `完了(${selectedItems.length}件選択中)` : "完了";
+    activeCount() > 0 ? `完了(${activeCount()}件選択中)` : "完了";
 }
 
 async function loadRecordedFoodsIfNeeded() {
@@ -461,7 +599,21 @@ async function loadRecordedFoodsIfNeeded() {
   }
 }
 
+// モーダルの見出しに、いま食材を追加している料理(○品目)を出す
+function updateModalTargets() {
+  const label = dishLabel(activeDishId);
+  const historyHeading = document.querySelector("#food-history-modal-heading");
+  const searchHeading = document.querySelector("#food-search-modal-heading");
+  if (historyHeading) {
+    historyHeading.textContent = `履歴から選ぶ(${label}に追加)`;
+  }
+  if (searchHeading) {
+    searchHeading.textContent = `食材を選ぶ(${label}に追加)`;
+  }
+}
+
 function openFoodHistoryModal() {
+  updateModalTargets();
   foodHistoryModal.hidden = false;
   historySearchTerm = "";
   foodHistoryModalInput.value = "";
@@ -574,7 +726,7 @@ function refreshModalSelectionState() {
       );
     });
   foodSearchModalDone.textContent =
-    selectedItems.length > 0 ? `完了(${selectedItems.length}件選択中)` : "完了";
+    activeCount() > 0 ? `完了(${activeCount()}件選択中)` : "完了";
 }
 
 function createMasterButton(label, names, onClick) {
@@ -741,6 +893,7 @@ async function loadFoodMasterIfNeeded() {
 }
 
 function openFoodSearchModal() {
+  updateModalTargets();
   foodSearchModal.hidden = false;
   modalSearchTerm = "";
   concentrationPickerGroup = null;
@@ -841,52 +994,55 @@ form.addEventListener("submit", async (event) => {
     return;
   }
 
-  const missing = selectedItems.find((item) =>
-    item.portions.some((portion) => !portion.gram || Number(portion.gram) <= 0),
-  );
-  if (missing) {
-    showMessage(
-      `「${missing.foodName}」のグラム数を入力してください。`,
-      "error",
+  // 料理ごとに「グラム数 × 食べた割合」を決め、同じ食材が複数の料理にあるときは1件にまとめる。
+  const entries = new Map(); // 食材名 -> [{ gram, ratio }]
+  for (const dish of dishes) {
+    const dishItems = selectedItems.filter((item) => item.dishId === dish.id);
+    if (dishItems.length === 0) {
+      continue;
+    }
+    const missing = dishItems.find(
+      (item) => !item.gram || Number(item.gram) <= 0,
     );
-    return;
-  }
-
-  const badRatio = selectedItems.find((item) =>
-    item.portions.some((portion) => {
-      if (portion.ratio === "") {
-        return false;
+    if (missing) {
+      showMessage(
+        `${dishLabel(dish.id)}の「${missing.foodName}」のグラム数を入力してください。`,
+        "error",
+      );
+      return;
+    }
+    const result = resolveDishRatio(dish);
+    if (result.error) {
+      showMessage(`${dishLabel(dish.id)}: ${result.error}`, "error");
+      return;
+    }
+    dishItems.forEach((item) => {
+      if (!entries.has(item.foodName)) {
+        entries.set(item.foodName, []);
       }
-      const value = Number(portion.ratio);
-      return Number.isNaN(value) || value <= 0 || value > 100;
-    }),
-  );
-  if (badRatio) {
-    showMessage(
-      `「${badRatio.foodName}」の食べた割合は 1〜100 の数字で入力してください。`,
-      "error",
-    );
-    return;
+      entries
+        .get(item.foodName)
+        .push({ gram: Number(item.gram), ratio: result.ratio });
+    });
   }
 
-  // 量が1つだけの食材は、グラム数と割合のまま記録する。
-  // 複数の量(例: 50gの50% と 30gの100%)がある食材は、割合を反映した合計グラム(55g)に変換して1件で記録する。
-  const items = selectedItems.map((item) => {
-    if (item.portions.length === 1) {
-      const portion = item.portions[0];
+  // 1回だけ出てくる食材は、グラム数と割合のまま記録する。
+  // 複数の料理に出てくる食材は、割合を反映した合計グラムに変換して1件で記録する。
+  const items = [...entries].map(([foodName, list]) => {
+    if (list.length === 1) {
       return {
-        foodName: item.foodName,
-        amountLabel: `${portion.ratio === "" ? 100 : Number(portion.ratio)}%`,
-        amountGram: portion.gram ? Number(portion.gram) : "",
+        foodName,
+        amountLabel: `${list[0].ratio}%`,
+        amountGram: list[0].gram,
         spoonCount: "",
       };
     }
-    const total = item.portions.reduce(
-      (sum, portion) => sum + (portionGrams(portion) || 0),
+    const total = list.reduce(
+      (sum, entry) => sum + (entry.gram * entry.ratio) / 100,
       0,
     );
     return {
-      foodName: item.foodName,
+      foodName,
       amountLabel: "",
       amountGram: roundGrams(total),
       spoonCount: "",

@@ -17,6 +17,57 @@ searchField.innerHTML = `
 historyList.before(searchField);
 const searchInput = searchField.querySelector("input");
 
+// 表示する栄養素の切り替えボタン(エネルギー以外も確認できる)
+const METRICS = [
+  { key: "energy", label: "カロリー", unit: "kcal", digits: 0 },
+  { key: "protein", label: "たんぱく質", unit: "g", digits: 1 },
+  { key: "iron", label: "鉄", unit: "mg", digits: 2 },
+  { key: "zinc", label: "亜鉛", unit: "mg", digits: 2 },
+  { key: "calcium", label: "カルシウム", unit: "mg", digits: 0 },
+  { key: "vitaminD", label: "ビタミンD", unit: "μg", digits: 2 },
+  { key: "vitaminC", label: "ビタミンC", unit: "mg", digits: 1 },
+];
+let currentMetric = METRICS[0];
+
+const metricBar = document.createElement("div");
+metricBar.className = "metric-toggle";
+metricBar.setAttribute("role", "group");
+metricBar.setAttribute("aria-label", "表示する栄養素");
+METRICS.forEach((metric) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "ratio-chip metric-button";
+  button.textContent = metric.label;
+  button.setAttribute("aria-pressed", String(metric === currentMetric));
+  button.addEventListener("click", () => {
+    currentMetric = metric;
+    metricBar.querySelectorAll(".metric-button").forEach((other) => {
+      other.setAttribute("aria-pressed", String(other === button));
+    });
+    applyFilter();
+  });
+  metricBar.append(button);
+});
+searchField.after(metricBar);
+
+function metricValue(record) {
+  const value = record.nutrients
+    ? record.nutrients[currentMetric.key]
+    : undefined;
+  if (typeof value === "number") {
+    return value;
+  }
+  // 古いGASなど nutrients がない場合は、カロリーだけ energy を使う
+  return currentMetric.key === "energy" && typeof record.energy === "number"
+    ? record.energy
+    : null;
+}
+
+function formatMetric(value) {
+  const factor = 10 ** currentMetric.digits;
+  return `${Math.round(value * factor) / factor}${currentMetric.unit}`;
+}
+
 const MEAL_TYPE_EMOJIS = {
   朝ごはん: "🌅",
   昼ごはん: "☀️",
@@ -165,9 +216,10 @@ function renderFoodRow(record) {
     : "";
   const gramText = record.amountGram ? `${escapeHtml(record.amountGram)}g` : "";
   const percentageText = formatPercentage(record.amountLabel);
-  const energyText =
-    typeof record.energy === "number" ? `約${record.energy}kcal` : "";
-  const amountParts = [spoonText, gramText, percentageText, energyText].filter(
+  const value = metricValue(record);
+  const metricText =
+    value === null ? "" : `${currentMetric.label} 約${formatMetric(value)}`;
+  const amountParts = [spoonText, gramText, percentageText, metricText].filter(
     Boolean,
   );
 
@@ -194,14 +246,13 @@ function createRecordItem(records) {
   const memo = first.memo
     ? `<p class="history-memo">${escapeHtml(first.memo)}</p>`
     : "";
-  const totalEnergy = records.reduce(
-    (sum, record) =>
-      sum + (typeof record.energy === "number" ? record.energy : 0),
+  const totalMetric = records.reduce(
+    (sum, record) => sum + (metricValue(record) || 0),
     0,
   );
   const totalEnergyHtml =
-    records.length > 1 && totalEnergy > 0
-      ? `<p class="history-total-energy">合計 約${totalEnergy}kcal</p>`
+    records.length > 1 && totalMetric > 0
+      ? `<p class="history-total-energy">${currentMetric.label} 合計 約${formatMetric(totalMetric)}</p>`
       : "";
 
   item.innerHTML = `

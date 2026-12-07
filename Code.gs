@@ -150,7 +150,7 @@ function addRecord(params) {
 function getRecords() {
   const sheet = getOrCreateSheet(SHEET_NAMES.records, HEADERS.records);
   const rows = getDataRows(sheet);
-  const energyMap = getEnergyPer100gMap();
+  const nutrientMap = getNutrientMap();
   const tz = Session.getScriptTimeZone();
 
   const records = rows
@@ -161,9 +161,17 @@ function getRecords() {
         spoonCount: row[4],
         amountLabel: row[2],
       });
-      const per100 = energyMap[foodName];
-      const energy =
-        per100 && grams > 0 ? Math.round((grams / 100) * per100) : null;
+      const per100 = nutrientMap[foodName];
+      // 栄養素ごとの摂取量(履歴の表示切り替え用)。栄養素マスタにない食材は null
+      let nutrients = null;
+      if (per100 && grams > 0) {
+        nutrients = {};
+        NUTRIENT_DEFINITIONS.forEach((def) => {
+          nutrients[def.key] =
+            Math.round((grams / 100) * (per100[def.key] || 0) * 100) / 100;
+        });
+      }
+      const energy = nutrients ? Math.round(nutrients.energy) : null;
       const date =
         row[0] instanceof Date
           ? Utilities.formatDate(row[0], tz, "yyyy-MM-dd'T'HH:mm")
@@ -180,6 +188,7 @@ function getRecords() {
         memo: row[7] || "",
         isFirstTime: row[8] === true || row[8] === "TRUE" || row[8] === "true",
         energy,
+        nutrients,
       };
     })
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));

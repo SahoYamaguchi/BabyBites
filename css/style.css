@@ -1399,3 +1399,44 @@ body {
   font-size: 13px;
   cursor: pointer;
 }
+
+/* 料理(○品目)カード */
+.dish-card {
+  gap: 6px;
+  padding: 8px;
+}
+.dish-card.is-active {
+  border-color: var(--accent, #d98b5f);
+  box-shadow: 0 0 0 1px var(--accent, #d98b5f);
+}
+.dish-head {
+  justify-content: space-between;
+}
+.dish-empty {
+  margin: 0;
+}
+.dish-note {
+  margin: 0;
+  font-size: 12px;
+}
+.dish-ratio-line,
+.dish-amount-line {
+  align-items: center;
+}
+.add-food-button,
+.add-dish-button {
+  width: 100%;
+}
+
+/* 履歴: 栄養素の表示切り替え */
+.metric-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 12px;
+}
+.metric-button[aria-pressed="true"] {
+  background: var(--accent, #d98b5f);
+  border-color: var(--accent, #d98b5f);
+  color: #fff;
+}
