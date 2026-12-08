@@ -3,6 +3,7 @@ import {
   addRecords,
   getFoodList,
   getFoodMaster,
+  getSettings,
 } from "./api.js";
 
 const CATEGORY_ORDER = [
@@ -1085,3 +1086,26 @@ renderMealTypes();
 renderReactions();
 renderSelectedItems();
 loadFoodMasterIfNeeded();
+
+// 離乳食を始めて何日目か(開始日を1日目として数える)
+async function showDayCount() {
+  try {
+    const data = await getSettings();
+    const startText = data.settings?.["開始日"] || "";
+    const start = new Date(`${String(startText).slice(0, 10)}T00:00:00`);
+    if (!startText || Number.isNaN(start.getTime())) {
+      return;
+    }
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const day = Math.floor((today - start) / 86400000) + 1;
+    const el = document.querySelector("#day-count");
+    if (el && day >= 1) {
+      el.textContent = `離乳食 ${day}日目(${Math.ceil(day / 7)}週目)`;
+      el.hidden = false;
+    }
+  } catch (error) {
+    console.error(error);
+  }
+}
+showDayCount();

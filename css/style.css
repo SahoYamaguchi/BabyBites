@@ -1157,6 +1157,7 @@ body {
   width: 6em;
   flex: 0 0 auto;
 }
+
 /* ===== BabyBites 追加CSS(まとめ版) =====
    style.css の中の「BabyBites 追加CSS」以降(私が追記した分)を、このファイルの内容に丸ごと置き換えてください。
    ダークモード用の @media (prefers-color-scheme: dark) は、アプリ本体がライトテーマのみのため削除しました。
@@ -1439,4 +1440,60 @@ body {
   background: var(--accent, #d98b5f);
   border-color: var(--accent, #d98b5f);
   color: #fff;
+}
+.day-count {
+  margin: 2px 0 8px;
+  font-weight: 700;
+  color: var(--accent, #d98b5f);
+}
+
+/* 食材チェック */
+.check-summary {
+  font-weight: 700;
+  margin: 4px 0 8px;
+}
+.check-category {
+  border: 1px solid var(--border, #eadfd4);
+  border-radius: 10px;
+  margin: 8px 0;
+  padding: 4px 10px;
+  background: var(--card, #fff);
+  color: var(--text, #2c2825);
+}
+.check-category summary {
+  cursor: pointer;
+  padding: 6px 0;
+  font-weight: 700;
+}
+.check-count {
+  font-weight: 400;
+  font-size: 13px;
+  opacity: 0.7;
+}
+.check-items {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 6px;
+}
+.check-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  padding: 6px 0;
+  border-top: 1px solid var(--border, #eadfd4);
+}
+.check-name {
+  font-weight: 600;
+  min-width: 6em;
+}
+.check-mine,
+.check-insta {
+  font-size: 13px;
+}
+.check-item:not(.is-eaten) .check-name {
+  opacity: 0.85;
+}
+.check-unmatched {
+  margin-top: 12px;
 }

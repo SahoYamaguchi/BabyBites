@@ -105,6 +105,8 @@ function handleRequest(params) {
         return jsonResponse(getSettings());
       case "saveSetting":
         return jsonResponse(saveSetting(params));
+      case "getFoodCoverage":
+        return jsonResponse(getFoodCoverage());
       case "getInstaRecords":
         return jsonResponse(getInstaRecords(params));
       case "getNutrientStatus":
@@ -1714,4 +1716,85 @@ function getTips(params) {
   );
 
   return { success: true, records: filtered, availableWeeks };
+}
+
+// 食材ごとの「自分の記録で食べたか」「インスタで紹介されたか」を返す(食材チェック画面用)
+function getFoodCoverage() {
+  const master = getFoodMaster().foods;
+  const tz = Session.getScriptTimeZone();
+
+  // 自分の記録: 食材名 -> { count, firstDate }
+  const eaten = {};
+  const recordSheet = getOrCreateSheet(SHEET_NAMES.records, HEADERS.records);
+  getDataRows(recordSheet).forEach((row) => {
+    const key = normalizeFoodName(row[1]);
+    if (!key) return;
+    const date =
+      row[0] instanceof Date
+        ? Utilities.formatDate(row[0], tz, "yyyy-MM-dd")
+        : String(row[0] || "").slice(0, 10);
+    if (!eaten[key]) eaten[key] = { count: 0, firstDate: "" };
+    eaten[key].count += 1;
+    if (date && (!eaten[key].firstDate || date < eaten[key].firstDate))
+      eaten[key].firstDate = date;
+  });
+
+  // インスタ: 食材名 -> 紹介された日目の一覧
+  const insta = {};
+  const instaNames = {};
+  const instaSheet = getOrCreateSheet(
+    SHEET_NAMES.instaRecords,
+    HEADERS.instaRecords,
+  );
+  const values = instaSheet.getDataRange().getValues();
+  if (values.length > 1) {
+    const header = values[0].map((h) => String(h || "").trim());
+    const dayIndex = findHeaderIndex(header, ["日目"]);
+    const usedIndex = findHeaderIndex(header, ["使用食材"]);
+    if (dayIndex !== -1 && usedIndex !== -1) {
+      values.slice(1).forEach((row) => {
+        const day = Number(row[dayIndex]);
+        if (!day) return;
+        String(row[usedIndex] || "")
+          .split(/[,、，]/)
+          .forEach((raw) => {
+            const key = normalizeFoodName(raw);
+            if (!key) return;
+            instaNames[key] = String(raw).trim();
+            if (!insta[key]) insta[key] = [];
+            if (insta[key].indexOf(day) === -1) insta[key].push(day);
+          });
+      });
+    }
+  }
+
+  const masterKeys = {};
+  const foods = master.map((food) => {
+    const key = normalizeFoodName(food.name);
+    masterKeys[key] = true;
+    const mine = eaten[key];
+    const days = (insta[key] || []).slice().sort((a, b) => a - b);
+    return {
+      name: food.name,
+      category: food.category,
+      eaten: !!mine,
+      count: mine ? mine.count : 0,
+      firstDate: mine ? mine.firstDate : "",
+      instaDays: days,
+    };
+  });
+
+  // マスタにない名前(表記ゆれの確認用)
+  const instaOnly = Object.keys(insta)
+    .filter((k) => !masterKeys[k])
+    .map((k) => ({
+      name: instaNames[k],
+      instaDays: insta[k].sort((a, b) => a - b),
+      eaten: !!eaten[k],
+    }));
+  const recordOnly = Object.keys(eaten).filter(
+    (k) => !masterKeys[k] && !insta[k],
+  ).length;
+
+  return { success: true, foods, instaOnly, recordOnlyCount: recordOnly };
 }

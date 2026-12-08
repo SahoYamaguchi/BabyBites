@@ -129,3 +129,8 @@ export function addMixFood({ name, category, items, totalGrams }) {
 export function getTips({ week, keyword } = {}) {
   return requestJson(buildApiUrl("getTips", { week, keyword }));
 }
+
+// 食材チェック(食べた/インスタ紹介の状況)
+export function getFoodCoverage() {
+  return requestJson(buildApiUrl("getFoodCoverage"));
+}

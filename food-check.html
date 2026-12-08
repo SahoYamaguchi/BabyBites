@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BabyBites - 食材チェック</title>
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <header class="app-header">
+      <div>
+        <p class="eyebrow">BabyBites</p>
+        <h1>食材チェック</h1>
+      </div>
+      <nav class="nav-links" aria-label="画面切り替え">
+        <a href="index.html">入力</a>
+        <a href="history.html">履歴</a>
+        <a href="foods.html">図鑑</a>
+        <a href="insta.html">投稿</a>
+        <a href="nutrition.html">栄養素</a>
+        <a href="recipe.html">レシピ</a>
+        <a href="mix.html">ミックス</a>
+        <a aria-current="page" href="food-check.html">食材チェック</a>
+        <a href="settings.html">設定</a>
+      </nav>
+    </header>
+
+    <main class="container">
+      <section class="card" aria-labelledby="check-heading">
+        <h2 id="check-heading">食べた食材・インスタで紹介された食材</h2>
+        <p class="helper-text">
+          ✅ は自分の記録で食べた食材、📷
+          はインスタで紹介された食材(カッコ内は日目)です。
+        </p>
+        <p class="check-summary" id="check-summary"></p>
+        <div
+          class="metric-toggle"
+          id="check-filters"
+          role="group"
+          aria-label="絞り込み"
+        ></div>
+        <label class="field-group" for="check-search">
+          <span class="field-label">食材を検索</span>
+          <input
+            id="check-search"
+            type="search"
+            placeholder="例: にんじん"
+            autocomplete="off"
+          />
+        </label>
+        <p class="status-message" id="status-message" role="status"></p>
+        <div id="check-list" aria-live="polite"></div>
+        <details class="check-unmatched" id="check-unmatched" hidden>
+          <summary>インスタにあるが食材マスタにない名前</summary>
+          <p class="helper-text">
+            表記ゆれの可能性があります。マスタの名前に合わせると、上の一覧に反映されます。
+          </p>
+          <ul id="check-unmatched-list"></ul>
+        </details>
+      </section>
+    </main>
+
+    <script type="module" src="js/food-check.js"></script>
+  </body>
+</html>
