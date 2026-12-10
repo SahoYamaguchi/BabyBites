@@ -1,3 +1,4 @@
+import "./nav.js";
 import { getSettings, saveSetting } from "./api.js";
 
 const birthDateInput = document.querySelector("#birth-date-input");
@@ -7,6 +8,30 @@ const saveSettingsButton = document.querySelector("#save-settings-button");
 const settingsStatus = document.querySelector("#settings-status");
 
 const DEFAULT_ABSORPTION_RATE = "10";
+
+// 食事区分ごとの時刻設定(設定シートのキー / 入力欄 / 初期値)。おやつは初期値なし(空欄=時刻を変えない)
+const MEAL_TIME_FIELDS = [
+  {
+    key: "朝ごはん時刻",
+    input: document.querySelector("#time-breakfast-input"),
+    fallback: "08:00",
+  },
+  {
+    key: "昼ごはん時刻",
+    input: document.querySelector("#time-lunch-input"),
+    fallback: "12:30",
+  },
+  {
+    key: "おやつ時刻",
+    input: document.querySelector("#time-snack-input"),
+    fallback: "",
+  },
+  {
+    key: "夜ごはん時刻",
+    input: document.querySelector("#time-dinner-input"),
+    fallback: "18:00",
+  },
+];
 
 function showStatus(message, type = "info") {
   settingsStatus.textContent = message;
@@ -18,7 +43,11 @@ async function loadSettings() {
     const data = await getSettings();
     birthDateInput.value = data.settings?.["生年月日"] || "";
     startDateInput.value = data.settings?.["開始日"] || "";
-    absorptionRateInput.value = data.settings?.["鉄吸収率"] || DEFAULT_ABSORPTION_RATE;
+    absorptionRateInput.value =
+      data.settings?.["鉄吸収率"] || DEFAULT_ABSORPTION_RATE;
+    MEAL_TIME_FIELDS.forEach(({ key, input, fallback }) => {
+      input.value = data.settings?.[key] || fallback;
+    });
   } catch (error) {
     console.warn(error);
     showStatus("設定の取得に失敗しました。", "error");
@@ -41,6 +70,10 @@ saveSettingsButton.addEventListener("click", async () => {
       await saveSetting("開始日", startDate);
     }
     await saveSetting("鉄吸収率", absorptionRate);
+    for (const { key, input } of MEAL_TIME_FIELDS) {
+      // 空欄で保存すると、その食事区分は時刻を変えない(おやつ)/ 初期値に戻る(その他)
+      await saveSetting(key, input.value);
+    }
 
     showStatus("設定を保存しました。", "success");
   } catch (error) {

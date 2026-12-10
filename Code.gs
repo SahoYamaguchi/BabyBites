@@ -526,12 +526,24 @@ function saveSetting(params) {
 
   for (let i = 1; i < values.length; i += 1) {
     if (String(values[i][keyIndex] || "").trim() === key) {
-      sheet.getRange(i + 1, valueIndex + 1).setValue(value);
+      const cell = sheet.getRange(i + 1, valueIndex + 1);
+      if (/^\d{1,2}:\d{2}$/.test(value)) {
+        cell.setNumberFormat("@");
+      }
+      cell.setValue(value);
       return { success: true };
     }
   }
 
   sheet.appendRow([key, value]);
+  if (/^\d{1,2}:\d{2}$/.test(value)) {
+    // 「08:00」が時刻型に自動変換されないよう、文字列として保存する
+    const lastRow = sheet.getLastRow();
+    sheet
+      .getRange(lastRow, valueIndex + 1)
+      .setNumberFormat("@")
+      .setValue(value);
+  }
   return { success: true };
 }
 

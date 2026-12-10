@@ -1,3 +1,4 @@
+import "./nav.js";
 import {
   addMasterFood,
   addRecords,
@@ -323,11 +324,11 @@ function renderSelectedItems() {
     );
     const totalLabel = document.createElement("span");
     totalLabel.className = "item-name";
-    totalLabel.textContent = "総量/食べた量";
+    totalLabel.textContent = "食べた量/総量";
     amountLine.append(
       totalLabel,
-      unitField(totalInput, ""),
       unitField(eatenInput, "g"),
+      unitField(totalInput, "g"),
     );
 
     const note = document.createElement("p");
@@ -474,10 +475,17 @@ function handleFoodSelection(foodName) {
 }
 
 // 食事区分を選んだら、日時の「時刻」だけをプリセットにする(日付はそのまま)。おやつは変更しない。
+// 設定画面で変えた時刻があれば、読み込み後にここを上書きする(おやつは設定がなければ時刻を変えない)
 const MEAL_TIME_PRESETS = {
   朝ごはん: "08:00",
   昼ごはん: "12:30",
   夜ごはん: "18:00",
+};
+const MEAL_TIME_SETTING_KEYS = {
+  朝ごはん: "朝ごはん時刻",
+  昼ごはん: "昼ごはん時刻",
+  おやつ: "おやつ時刻",
+  夜ごはん: "夜ごはん時刻",
 };
 
 function applyMealTimePreset(mealType) {
@@ -1088,9 +1096,23 @@ renderSelectedItems();
 loadFoodMasterIfNeeded();
 
 // 離乳食を始めて何日目か(開始日を1日目として数える)
-async function showDayCount() {
+async function loadSettingsForInput() {
   try {
     const data = await getSettings();
+    Object.entries(MEAL_TIME_SETTING_KEYS).forEach(([mealType, key]) => {
+      const value = String(data.settings?.[key] || "").trim();
+      if (/^\d{1,2}:\d{2}$/.test(value)) {
+        MEAL_TIME_PRESETS[mealType] = value.padStart(5, "0");
+      }
+    });
+    showDayCount(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+function showDayCount(data) {
+  try {
     const startText = data.settings?.["開始日"] || "";
     const start = new Date(`${String(startText).slice(0, 10)}T00:00:00`);
     if (!startText || Number.isNaN(start.getTime())) {
@@ -1108,4 +1130,4 @@ async function showDayCount() {
     console.error(error);
   }
 }
-showDayCount();
+loadSettingsForInput();

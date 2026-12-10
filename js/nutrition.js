@@ -1,3 +1,4 @@
+import "./nav.js";
 import { getDailyEnergy, getNutrientStatus } from "./api.js";
 
 const periodInputs = document.querySelectorAll('input[name="period"]');

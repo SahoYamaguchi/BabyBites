@@ -1,3 +1,4 @@
+import "./nav.js";
 import { getRecipes, getSettings } from "./api.js";
 
 const currentWeekLabel = document.querySelector("#current-week-label");
@@ -12,7 +13,13 @@ let requestId = 0;
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>'"]/g, (character) => {
-    const entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" };
+    const entities = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      "'": "&#39;",
+      '"': "&quot;",
+    };
     return entities[character];
   });
 }
@@ -23,7 +30,9 @@ function calculateCurrentWeek(startDateValue) {
   }
   const start = new Date(`${startDateValue}T00:00:00`);
   const today = new Date();
-  const diffDays = Math.floor((today.setHours(0, 0, 0, 0) - start.setHours(0, 0, 0, 0)) / 86_400_000);
+  const diffDays = Math.floor(
+    (today.setHours(0, 0, 0, 0) - start.setHours(0, 0, 0, 0)) / 86_400_000,
+  );
   const dayNumber = diffDays + 1;
   return dayNumber < 1 ? 1 : Math.ceil(dayNumber / 7);
 }
@@ -69,7 +78,9 @@ function renderRecipes(records) {
     return;
   }
 
-  recipeList.innerHTML = records.map((record) => `
+  recipeList.innerHTML = records
+    .map(
+      (record) => `
     <article class="recipe-item">
       <div class="recipe-item-meta">
         <span class="recipe-item-day">${escapeHtml(record.day)}日目</span>
@@ -77,11 +88,15 @@ function renderRecipes(records) {
       </div>
       <h3 class="recipe-item-name">${escapeHtml(record.recipeName || "名称未設定")}</h3>
       ${record.ingredients ? `<p class="recipe-item-ingredients">${escapeHtml(record.ingredients)}</p>` : ""}
-      ${record.usedFoods && record.usedFoods.length > 0
-        ? `<p class="recipe-item-used-foods">${record.usedFoods.map((food) => `<span class="recipe-food-tag">${escapeHtml(food)}</span>`).join("")}</p>`
-        : ""}
+      ${
+        record.usedFoods && record.usedFoods.length > 0
+          ? `<p class="recipe-item-used-foods">${record.usedFoods.map((food) => `<span class="recipe-food-tag">${escapeHtml(food)}</span>`).join("")}</p>`
+          : ""
+      }
     </article>
-  `).join("");
+  `,
+    )
+    .join("");
 }
 
 async function loadRecipes() {

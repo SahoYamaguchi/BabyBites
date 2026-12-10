@@ -18,10 +18,6 @@
         <a href="foods.html">図鑑</a>
         <a href="insta.html">投稿</a>
         <a href="nutrition.html">栄養素</a>
-        <a href="tips.html">進め方</a>
-        <a href="recipe.html">レシピ</a>
-        <a href="mix.html">ミックス</a>
-        <a href="food-check.html">食材チェック</a>
         <a aria-current="page" href="settings.html">設定</a>
       </nav>
     </header>
@@ -37,16 +33,12 @@
             <span class="field-label">生年月日</span>
             <input id="birth-date-input" type="date" />
           </label>
-        </div>
 
-        <div class="settings-fields">
           <label class="field-group" for="start-date-input">
             <span class="field-label">補完食 開始日</span>
             <input id="start-date-input" type="date" />
           </label>
-        </div>
 
-        <div class="settings-fields">
           <label class="field-group" for="absorption-rate-input">
             <span class="field-label">鉄の吸収率(%)</span>
             <input
@@ -56,6 +48,29 @@
               max="100"
               step="1"
             />
+          </label>
+        </div>
+
+        <h3 class="settings-subheading">食事の時刻(入力画面の初期値)</h3>
+        <p class="helper-text">
+          入力画面で食事区分を選ぶと、この時刻が入ります。おやつは空欄なら時刻を変えません。
+        </p>
+        <div class="settings-fields">
+          <label class="field-group" for="time-breakfast-input">
+            <span class="field-label">朝ごはん</span>
+            <input id="time-breakfast-input" type="time" />
+          </label>
+          <label class="field-group" for="time-lunch-input">
+            <span class="field-label">昼ごはん</span>
+            <input id="time-lunch-input" type="time" />
+          </label>
+          <label class="field-group" for="time-snack-input">
+            <span class="field-label">おやつ</span>
+            <input id="time-snack-input" type="time" />
+          </label>
+          <label class="field-group" for="time-dinner-input">
+            <span class="field-label">夜ごはん</span>
+            <input id="time-dinner-input" type="time" />
           </label>
         </div>
 

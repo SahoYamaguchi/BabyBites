@@ -1,3 +1,4 @@
+import "./nav.js";
 import { getRecords } from "./api.js";
 
 const historyList = document.querySelector("#history-list");

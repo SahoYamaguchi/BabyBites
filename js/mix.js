@@ -1,3 +1,4 @@
+import "./nav.js";
 import { addMixFood, getFoodMaster } from "./api.js";
 
 const CATEGORIES = [

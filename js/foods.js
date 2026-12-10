@@ -1,3 +1,4 @@
+import "./nav.js";
 import { getFoodInfo, getFoodMaster } from "./api.js";
 
 const CATEGORY_ORDER = [

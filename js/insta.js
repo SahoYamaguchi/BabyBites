@@ -1,3 +1,4 @@
+import "./nav.js";
 import { getInstaRecords, getSettings } from "./api.js";
 
 const currentWeekLabel = document.querySelector("#current-week-label");
@@ -17,22 +18,27 @@ const SYNONYM_GROUPS = [
 ];
 
 function expandSearchTerms(term) {
-  const matchedGroup = SYNONYM_GROUPS.find((group) => group.some((word) => word.includes(term) || term.includes(word)));
+  const matchedGroup = SYNONYM_GROUPS.find((group) =>
+    group.some((word) => word.includes(term) || term.includes(word)),
+  );
   return matchedGroup ? [...new Set([term, ...matchedGroup])] : [term];
 }
 
 function recordMatchesAnyTerm(record, terms) {
-  return terms.some((term) =>
-    record.ingredient.includes(term)
-    || record.summary.includes(term)
-    || (record.usedFoods || []).some((food) => food === term) // ← 追加(完全一致)
+  return terms.some(
+    (term) => record.ingredient.includes(term) || record.summary.includes(term),
   );
 }
 
-
 function escapeHtml(value) {
   return String(value).replace(/[&<>'"]/g, (character) => {
-    const entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" };
+    const entities = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      "'": "&#39;",
+      '"': "&quot;",
+    };
     return entities[character];
   });
 }
@@ -43,7 +49,9 @@ function calculateCurrentWeek(startDateValue) {
   }
   const start = new Date(`${startDateValue}T00:00:00`);
   const today = new Date();
-  const diffDays = Math.floor((today.setHours(0, 0, 0, 0) - start.setHours(0, 0, 0, 0)) / 86_400_000);
+  const diffDays = Math.floor(
+    (today.setHours(0, 0, 0, 0) - start.setHours(0, 0, 0, 0)) / 86_400_000,
+  );
   const dayNumber = diffDays + 1;
   return dayNumber < 1 ? 1 : Math.ceil(dayNumber / 7);
 }
@@ -89,7 +97,9 @@ function renderRecords(records) {
     return;
   }
 
-  instaList.innerHTML = records.map((record) => `
+  instaList.innerHTML = records
+    .map(
+      (record) => `
     <article class="insta-record-item">
       <div class="insta-record-meta">
         <span class="insta-record-day">${escapeHtml(record.day)}日目</span>
@@ -98,7 +108,9 @@ function renderRecords(records) {
       ${record.ingredient ? `<p class="insta-record-ingredient">${escapeHtml(record.ingredient)}</p>` : ""}
       ${record.summary ? `<p class="insta-record-summary">${escapeHtml(record.summary)}</p>` : ""}
     </article>
-  `).join("");
+  `,
+    )
+    .join("");
 }
 
 function sortRecordsForSearch(records) {
@@ -131,7 +143,9 @@ async function loadRecords() {
 
     if (searchTerm) {
       const terms = expandSearchTerms(searchTerm);
-      const matched = (data.records || []).filter((record) => recordMatchesAnyTerm(record, terms));
+      const matched = (data.records || []).filter((record) =>
+        recordMatchesAnyTerm(record, terms),
+      );
       renderRecords(sortRecordsForSearch(matched));
     } else {
       renderRecords(data.records);

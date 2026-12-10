@@ -1,3 +1,4 @@
+import "./nav.js";
 import { getFoodCoverage } from "./api.js";
 
 const CATEGORY_ORDER = [

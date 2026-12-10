@@ -1,3 +1,4 @@
+import "./nav.js";
 import { getTips, getSettings } from "./api.js";
 
 const currentWeekLabel = document.querySelector("#current-week-label");
