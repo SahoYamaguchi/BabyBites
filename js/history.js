@@ -1,5 +1,5 @@
 import "./nav.js";
-import { getRecords } from "./api.js";
+import { getRecordsPage } from "./api.js";
 
 const historyList = document.querySelector("#history-list");
 const statusMessage = document.querySelector("#status-message");
@@ -7,6 +7,10 @@ const reloadButton = document.querySelector("#reload-button");
 
 let allRecords = [];
 let searchTerm = "";
+const PAGE_DAYS = 3; // 最初に表示する日数と、「もっと読み込む」で追加する日数
+let hasMore = false;
+let nextBefore = "";
+let loadingMore = false;
 
 // 食材名の検索欄を履歴リストの上に作る(history.html は変更不要)
 const searchField = document.createElement("label");
@@ -330,18 +334,70 @@ function applyFilter() {
   renderHistory(filtered);
 }
 
+// 「もっと読み込む」ボタン(履歴リストの下)
+const moreWrap = document.createElement("div");
+moreWrap.className = "history-more";
+const moreButton = document.createElement("button");
+moreButton.type = "button";
+moreButton.className = "secondary-button";
+moreButton.textContent = `さらに${PAGE_DAYS}日分を読み込む`;
+moreWrap.append(moreButton);
+historyList.after(moreWrap);
+
+function refreshMoreButton() {
+  moreWrap.hidden = !hasMore;
+  moreButton.disabled = loadingMore;
+}
+
+async function loadMore(days = PAGE_DAYS) {
+  if (!hasMore || loadingMore) {
+    return;
+  }
+  loadingMore = true;
+  refreshMoreButton();
+  moreButton.textContent = "読み込んでいます...";
+  try {
+    const data = await getRecordsPage({ days, before: nextBefore });
+    allRecords = allRecords.concat(
+      Array.isArray(data.records) ? data.records : [],
+    );
+    hasMore = data.hasMore === true;
+    nextBefore = data.nextBefore || nextBefore;
+    applyFilter();
+  } catch (error) {
+    console.error(error);
+    showMessage("続きの取得に失敗しました。", "error");
+  } finally {
+    loadingMore = false;
+    moreButton.textContent = `さらに${PAGE_DAYS}日分を読み込む`;
+    refreshMoreButton();
+  }
+}
+
+moreButton.addEventListener("click", () => loadMore());
+
 searchInput.addEventListener("input", () => {
   searchTerm = searchInput.value.trim();
   applyFilter();
+  // 検索中は、まだ読み込んでいない過去分もまとめて読み込んで検索対象にする
+  if (searchTerm && hasMore) {
+    loadMore(9999);
+  }
 });
 
 async function loadRecords() {
   try {
     reloadButton.disabled = true;
     showMessage("履歴を読み込んでいます...", "info");
-    const data = await getRecords();
+    const data = await getRecordsPage({ days: PAGE_DAYS });
     allRecords = Array.isArray(data.records) ? data.records : [];
+    hasMore = data.hasMore === true;
+    nextBefore = data.nextBefore || "";
     applyFilter();
+    refreshMoreButton();
+    if (searchTerm && hasMore) {
+      loadMore(9999);
+    }
     showMessage("", "info");
   } catch (error) {
     console.error(error);

@@ -164,6 +164,9 @@ async function loadMaster() {
     const data = await getFoodMaster();
     masterFoods = new Map();
     (Array.isArray(data.foods) ? data.foods : []).forEach((food) => {
+      if (food.category === "使用しない") {
+        return; // 使用しない食材は材料の候補に出さない
+      }
       masterFoods.set(food.name, {
         category: food.category,
         hasNutrients: food.hasNutrients !== false,

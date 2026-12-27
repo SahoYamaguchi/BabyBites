@@ -68,6 +68,8 @@ let selectedMealType = "";
 let selectedReaction = "";
 let messageTimer;
 
+// カテゴリを「使用しない」にした食材は、選択肢には出さない(過去の記録のカロリー計算には使われる)
+const RETIRED_CATEGORY = "使用しない";
 let foodMaster = []; // [{ name, category, displayGroup }] (食材を探すモーダル用)
 let foodMasterLoaded = false;
 let modalSearchTerm = "";
@@ -888,7 +890,7 @@ async function loadFoodMasterIfNeeded() {
     const data = await getFoodMaster();
     foodMaster = normalizeFoodMaster(
       Array.isArray(data.foods) ? data.foods : [],
-    );
+    ).filter((food) => food.category !== RETIRED_CATEGORY);
     foodMasterLoaded = true;
     if (!foodSearchModal.hidden) {
       renderFoodSearchModalList();
@@ -940,6 +942,8 @@ document.addEventListener("keydown", (event) => {
 });
 foodSearchModalInput.addEventListener("input", () => {
   modalSearchTerm = foodSearchModalInput.value.trim();
+  // 濃度選択画面を開いたままでも、新しい検索語で結果を出す
+  concentrationPickerGroup = null;
   renderFoodSearchModalList();
 });
 

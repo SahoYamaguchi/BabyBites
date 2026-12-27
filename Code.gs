@@ -88,7 +88,7 @@ function handleRequest(params) {
       case "addRecords":
         return jsonResponse(addRecords(params));
       case "getRecords":
-        return jsonResponse(getRecords());
+        return jsonResponse(getRecords(params));
       case "getFoodList":
         return jsonResponse(getFoodList());
       case "addFood":
@@ -149,14 +149,61 @@ function addRecord(params) {
   return { success: true, isFirstTime };
 }
 
-function getRecords() {
+// 履歴を返す。
+//   params.days があれば「日付ごとに新しい順で days 日分」だけ返すページング(params.before = この日付より前、yyyy-MM-dd)。
+//   指定がなければ全件(従来どおり)。
+function getRecords(params) {
+  params = params || {};
   const sheet = getOrCreateSheet(SHEET_NAMES.records, HEADERS.records);
   const rows = getDataRows(sheet);
-  const nutrientMap = getNutrientMap();
   const tz = Session.getScriptTimeZone();
 
-  const records = rows
-    .map((row) => {
+  const dateTextOf = (value) =>
+    value instanceof Date
+      ? Utilities.formatDate(value, tz, "yyyy-MM-dd'T'HH:mm")
+      : String(value || "");
+  const dayKeyOf = (text) => {
+    const m = String(text).match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+    return m
+      ? `${m[1]}-${("0" + m[2]).slice(-2)}-${("0" + m[3]).slice(-2)}`
+      : "unknown";
+  };
+
+  let target = rows.map((row) => ({ row, date: dateTextOf(row[0]) }));
+  let hasMore = false;
+  let nextBefore = "";
+
+  const days = Number(params.days) || 0;
+  if (days > 0) {
+    const before = String(params.before || "");
+    const keys = {};
+    target.forEach((item) => {
+      item.key = dayKeyOf(item.date);
+      keys[item.key] = true;
+    });
+    const sortedKeys = Object.keys(keys)
+      .filter((k) => k !== "unknown" && (!before || k < before))
+      .sort()
+      .reverse();
+    const pageKeys = sortedKeys.slice(0, days);
+    const pageSet = {};
+    pageKeys.forEach((k) => {
+      pageSet[k] = true;
+    });
+    hasMore = sortedKeys.length > days;
+    if (pageKeys.length > 0) {
+      nextBefore = pageKeys[pageKeys.length - 1];
+    }
+    // 日付不明の行は、最後のページ(これ以上先がない)で一緒に返す
+    const lastPage = !hasMore;
+    target = target.filter(
+      (item) => pageSet[item.key] || (lastPage && item.key === "unknown"),
+    );
+  }
+
+  const nutrientMap = getNutrientMap();
+  const records = target
+    .map(({ row, date }) => {
       const foodName = String(row[1] || "").trim();
       const grams = estimateGrams({
         amountGram: row[3],
@@ -174,10 +221,6 @@ function getRecords() {
         });
       }
       const energy = nutrients ? Math.round(nutrients.energy) : null;
-      const date =
-        row[0] instanceof Date
-          ? Utilities.formatDate(row[0], tz, "yyyy-MM-dd'T'HH:mm")
-          : String(row[0] || "");
 
       return {
         date,
@@ -195,7 +238,7 @@ function getRecords() {
     })
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
 
-  return { success: true, records };
+  return { success: true, records, hasMore, nextBefore };
 }
 
 function addFood(params) {
@@ -224,7 +267,30 @@ function addFood(params) {
 
 function getFoodList() {
   const sheet = getOrCreateSheet(SHEET_NAMES.foods, HEADERS.foods);
-  return { success: true, foods: getFoodNames(sheet) };
+  const retired = getRetiredFoodNames();
+  return {
+    success: true,
+    foods: getFoodNames(sheet).filter((name) => !retired[name]),
+  };
+}
+
+// カテゴリが「使用しない」の食材(選択肢には出さないが、過去の記録のカロリー計算には使う)
+const RETIRED_CATEGORY = "使用しない";
+function getRetiredFoodNames() {
+  const sheet = getOrCreateSheet(SHEET_NAMES.masterFoods, HEADERS.masterFoods);
+  const values = sheet.getDataRange().getValues();
+  const retired = {};
+  if (values.length < 2) return retired;
+  const header = values[0].map((h) => String(h || "").trim());
+  const nameIndex = findHeaderIndex(header, ["食材名マスタ", "食材名", "食材"]);
+  const categoryIndex = findHeaderIndex(header, ["カテゴリ"]);
+  if (nameIndex === -1 || categoryIndex === -1) return retired;
+  values.slice(1).forEach((row) => {
+    if (String(row[categoryIndex] || "").trim() === RETIRED_CATEGORY) {
+      retired[String(row[nameIndex] || "").trim()] = true;
+    }
+  });
+  return retired;
 }
 
 function getFoodInfo(params) {
@@ -480,6 +546,7 @@ function findUnmatchedFoodNames() {
 function getSettings() {
   const sheet = getOrCreateSheet(SHEET_NAMES.settings, HEADERS.settings);
   const values = sheet.getDataRange().getValues();
+  const displayValues = sheet.getDataRange().getDisplayValues();
   const settings = {};
 
   if (values.length >= 2) {
@@ -488,17 +555,26 @@ function getSettings() {
     const valueIndex = findHeaderIndex(headerRow, ["値"]);
 
     if (keyIndex !== -1 && valueIndex !== -1) {
-      values.slice(1).forEach((row) => {
+      values.slice(1).forEach((row, rowIndex) => {
         const key = String(row[keyIndex] || "").trim();
         if (key) {
-          settings[key] =
-            row[valueIndex] instanceof Date
-              ? Utilities.formatDate(
+          if (row[valueIndex] instanceof Date) {
+            // 「08:00」がスプレッドシートに時刻として自動変換されていた場合は、表示されている文字から HH:mm を取り出す
+            const shown = String(displayValues[rowIndex + 1][valueIndex] || "");
+            const timeMatch =
+              row[valueIndex].getFullYear() < 1950
+                ? shown.match(/(\d{1,2}):(\d{2})/)
+                : null;
+            settings[key] = timeMatch
+              ? `${("0" + timeMatch[1]).slice(-2)}:${timeMatch[2]}`
+              : Utilities.formatDate(
                   row[valueIndex],
                   Session.getScriptTimeZone(),
                   "yyyy-MM-dd",
-                )
-              : String(row[valueIndex] || "").trim();
+                );
+          } else {
+            settings[key] = String(row[valueIndex] || "").trim();
+          }
         }
       });
     }
@@ -703,7 +779,14 @@ const NUTRIENT_DEFINITIONS = [
   },
 ];
 
+// 設定「母乳」: 'なし' なら目標値をそのまま使う(母乳からの摂取量を引かない)。それ以外は あり(必要量−母乳)
+function isBreastMilkEnabled() {
+  const settings = getSettings().settings || {};
+  return String(settings["母乳"] || "").trim() !== "なし";
+}
+
 function getNutrientTargetGaps(ageBand) {
+  const useBreastMilk = isBreastMilkEnabled();
   const sheet = getOrCreateSheet(
     SHEET_NAMES.nutrientTargets,
     HEADERS.nutrientTargets,
@@ -735,7 +818,7 @@ function getNutrientTargetGaps(ageBand) {
       return;
     }
     const need = Number(row[needIndex]);
-    const milk = Number(row[milkIndex]) || 0; // 母乳が空欄なら0扱い
+    const milk = useBreastMilk ? Number(row[milkIndex]) || 0 : 0; // 母乳が空欄なら0扱い。母乳なし設定のときは引かない
     gaps[def.key] = Number.isNaN(need) ? null : need - milk;
   });
 
@@ -1438,9 +1521,11 @@ function getDailyEnergy(params) {
   const energyMap = getEnergyPer100gMap();
   const totals = {};
   const counts = {};
+  const mealTotals = {};
   dateKeys.forEach((key) => {
     totals[key] = 0;
     counts[key] = 0;
+    mealTotals[key] = { breakfast: 0, lunch: 0, snack: 0, dinner: 0, other: 0 };
   });
 
   const recordSheet = getOrCreateSheet(SHEET_NAMES.records, HEADERS.records);
@@ -1456,6 +1541,7 @@ function getDailyEnergy(params) {
     const gramIndex = findHeaderIndex(headerRow, ["グラム数"]);
     const spoonIndex = findHeaderIndex(headerRow, ["さじ杯数"]);
     const labelIndex = findHeaderIndex(headerRow, ["量ラベル"]);
+    const mealIndex = findHeaderIndex(headerRow, ["食事区分"]);
 
     recentRows.forEach((row) => {
       const recordDate = new Date(row[dateIndex]);
@@ -1477,7 +1563,20 @@ function getDailyEnergy(params) {
         spoonCount: spoonIndex === -1 ? "" : row[spoonIndex],
         amountLabel: labelIndex === -1 ? "" : row[labelIndex],
       });
-      totals[key] += (grams / 100) * energyMap[foodName];
+      const kcal = (grams / 100) * energyMap[foodName];
+      totals[key] += kcal;
+      const meal = mealIndex === -1 ? "" : String(row[mealIndex] || "").trim();
+      const mealKey =
+        meal.indexOf("朝") !== -1
+          ? "breakfast"
+          : meal.indexOf("昼") !== -1
+            ? "lunch"
+            : meal.indexOf("おやつ") !== -1
+              ? "snack"
+              : meal.indexOf("夜") !== -1 || meal.indexOf("夕") !== -1
+                ? "dinner"
+                : "other";
+      mealTotals[key][mealKey] += kcal;
     });
   }
 
@@ -1490,6 +1589,13 @@ function getDailyEnergy(params) {
         energy: Math.round(totals[key] * 10) / 10,
         target: target === null ? null : Math.round(target * 10) / 10,
         recordCount: counts[key],
+        meals: {
+          breakfast: Math.round(mealTotals[key].breakfast * 10) / 10,
+          lunch: Math.round(mealTotals[key].lunch * 10) / 10,
+          snack: Math.round(mealTotals[key].snack * 10) / 10,
+          dinner: Math.round(mealTotals[key].dinner * 10) / 10,
+          other: Math.round(mealTotals[key].other * 10) / 10,
+        },
       };
     }),
   };
@@ -1781,20 +1887,31 @@ function getFoodCoverage() {
   }
 
   const masterKeys = {};
-  const foods = master.map((food) => {
-    const key = normalizeFoodName(food.name);
-    masterKeys[key] = true;
-    const mine = eaten[key];
-    const days = (insta[key] || []).slice().sort((a, b) => a - b);
-    return {
-      name: food.name,
-      category: food.category,
-      eaten: !!mine,
-      count: mine ? mine.count : 0,
-      firstDate: mine ? mine.firstDate : "",
-      instaDays: days,
-    };
+  master.forEach((food) => {
+    masterKeys[normalizeFoodName(food.name)] = true;
   });
+  const foods = master
+    .filter((food) => {
+      // 使用しない食材は、食べた記録があるときだけ表示する
+      return (
+        food.category !== RETIRED_CATEGORY ||
+        !!eaten[normalizeFoodName(food.name)]
+      );
+    })
+    .map((food) => {
+      const key = normalizeFoodName(food.name);
+      masterKeys[key] = true;
+      const mine = eaten[key];
+      const days = (insta[key] || []).slice().sort((a, b) => a - b);
+      return {
+        name: food.name,
+        category: food.category,
+        eaten: !!mine,
+        count: mine ? mine.count : 0,
+        firstDate: mine ? mine.firstDate : "",
+        instaDays: days,
+      };
+    });
 
   // マスタにない名前(表記ゆれの確認用)
   const instaOnly = Object.keys(insta)

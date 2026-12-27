@@ -4,6 +4,7 @@ import { getSettings, saveSetting } from "./api.js";
 const birthDateInput = document.querySelector("#birth-date-input");
 const startDateInput = document.querySelector("#start-date-input");
 const absorptionRateInput = document.querySelector("#absorption-rate-input");
+const breastMilkInput = document.querySelector("#breast-milk-input");
 const saveSettingsButton = document.querySelector("#save-settings-button");
 const settingsStatus = document.querySelector("#settings-status");
 
@@ -45,6 +46,8 @@ async function loadSettings() {
     startDateInput.value = data.settings?.["開始日"] || "";
     absorptionRateInput.value =
       data.settings?.["鉄吸収率"] || DEFAULT_ABSORPTION_RATE;
+    breastMilkInput.value =
+      data.settings?.["母乳"] === "なし" ? "なし" : "あり";
     MEAL_TIME_FIELDS.forEach(({ key, input, fallback }) => {
       input.value = data.settings?.[key] || fallback;
     });
@@ -70,9 +73,23 @@ saveSettingsButton.addEventListener("click", async () => {
       await saveSetting("開始日", startDate);
     }
     await saveSetting("鉄吸収率", absorptionRate);
+    await saveSetting("母乳", breastMilkInput.value);
+    const failedTimes = [];
     for (const { key, input } of MEAL_TIME_FIELDS) {
       // 空欄で保存すると、その食事区分は時刻を変えない(おやつ)/ 初期値に戻る(その他)
-      await saveSetting(key, input.value);
+      try {
+        await saveSetting(key, input.value);
+      } catch (error) {
+        console.error(key, error);
+        failedTimes.push(key.replace("時刻", ""));
+      }
+    }
+    if (failedTimes.length > 0) {
+      showStatus(
+        `基本設定は保存しました。時刻の保存に失敗: ${failedTimes.join("・")}(GASを再デプロイしたか確認してください)`,
+        "error",
+      );
+      return;
     }
 
     showStatus("設定を保存しました。", "success");

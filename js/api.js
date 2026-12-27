@@ -134,3 +134,8 @@ export function getTips({ week, keyword } = {}) {
 export function getFoodCoverage() {
   return requestJson(buildApiUrl("getFoodCoverage"));
 }
+
+// 履歴をページ単位で取得(days日分、before より前の日付)
+export function getRecordsPage({ days, before } = {}) {
+  return requestJson(buildApiUrl("getRecords", { days, before }));
+}

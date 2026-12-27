@@ -1157,6 +1157,7 @@ body {
   width: 6em;
   flex: 0 0 auto;
 }
+
 /* ===== BabyBites 追加CSS(まとめ版) =====
    style.css の中の「BabyBites 追加CSS」以降(私が追記した分)を、このファイルの内容に丸ごと置き換えてください。
    ダークモード用の @media (prefers-color-scheme: dark) は、アプリ本体がライトテーマのみのため削除しました。
@@ -1623,4 +1624,57 @@ body {
   .site-nav {
     margin-right: 52px;
   }
+}
+
+/* 履歴: もっと読み込む */
+.history-more {
+  margin: 12px 0;
+  text-align: center;
+}
+.history-more[hidden] {
+  display: none;
+}
+
+/* カロリー積み上げ棒グラフ */
+.energy-svg .chart-bar {
+  stroke: var(--card, #fff);
+  stroke-width: 1;
+}
+.bar-breakfast {
+  fill: #e8a33d;
+  background: #e8a33d;
+}
+.bar-lunch {
+  fill: #2a78d6;
+  background: #2a78d6;
+}
+.bar-snack {
+  fill: #d65a8a;
+  background: #d65a8a;
+}
+.bar-dinner {
+  fill: #3f9b6b;
+  background: #3f9b6b;
+}
+.bar-other {
+  fill: #9a9893;
+  background: #9a9893;
+}
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 6px 0;
+  font-size: 13px;
+}
+.chart-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.chart-legend-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  display: inline-block;
 }

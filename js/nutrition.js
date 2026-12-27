@@ -110,7 +110,19 @@ async function loadStatus() {
 
 loadStatus();
 
-// ----- 1日の摂取カロリー推移(SVG折れ線) -----
+// ----- 1日の摂取カロリー推移(SVG積み上げ棒グラフ: 朝/昼/おやつ/夕) -----
+
+const MEAL_SERIES = [
+  { key: "breakfast", label: "朝食", className: "bar-breakfast" },
+  { key: "lunch", label: "昼食", className: "bar-lunch" },
+  { key: "snack", label: "おやつ", className: "bar-snack" },
+  { key: "dinner", label: "夕食", className: "bar-dinner" },
+  { key: "other", label: "その他", className: "bar-other" }, // 食事区分が未入力の記録(ある場合だけ表示)
+];
+
+function mealValue(d, key) {
+  return d.meals && typeof d.meals[key] === "number" ? d.meals[key] : 0;
+}
 
 const trendRangeInputs = document.querySelectorAll('input[name="trend-range"]');
 const energyChartEl = document.querySelector("#energy-chart");
@@ -165,11 +177,11 @@ function renderEnergyChart() {
     Math.max(...trendData.map((d) => d.energy), ...targets, 0) * 1.1,
   );
 
-  const xAt = (index) =>
-    margin.left +
-    (trendData.length === 1
-      ? plotWidth / 2
-      : (plotWidth * index) / (trendData.length - 1));
+  const bandWidth = plotWidth / trendData.length;
+  const barWidth = Math.min(Math.max(bandWidth * 0.62, 4), 36);
+  const xAt = (index) => margin.left + bandWidth * (index + 0.5);
+  const hasOther = trendData.some((d) => mealValue(d, "other") > 0);
+  const series = MEAL_SERIES.filter((item) => item.key !== "other" || hasOther);
   const yAt = (value) =>
     margin.top + plotHeight - (value / maxValue) * plotHeight;
 
@@ -178,7 +190,7 @@ function renderEnergyChart() {
     width,
     height,
     role: "img",
-    "aria-label": `直近${trendDays}日の摂取エネルギー(kcal)の推移`,
+    "aria-label": `直近${trendDays}日の摂取エネルギー(kcal)の食事別の積み上げ棒グラフ`,
   });
   svg.classList.add("energy-svg");
 
@@ -251,43 +263,27 @@ function renderEnergyChart() {
     svg.append(targetLabel);
   }
 
-  // 折れ線(記録がない日は線を途切れさせる)
-  const segments = [];
-  let segment = [];
+  // 積み上げ棒(下から 朝 → 昼 → おやつ → 夕)
   trendData.forEach((d, index) => {
-    if (d.recordCount > 0) {
-      segment.push(`${xAt(index)},${yAt(d.energy)}`);
-    } else if (segment.length > 0) {
-      segments.push(segment);
-      segment = [];
-    }
-  });
-  if (segment.length > 0) {
-    segments.push(segment);
-  }
-  segments.forEach((points) => {
-    if (points.length > 1) {
+    let stacked = 0;
+    series.forEach((item) => {
+      const value = mealValue(d, item.key);
+      if (value <= 0) {
+        return;
+      }
+      const yTop = yAt(stacked + value);
+      const yBottom = yAt(stacked);
       svg.append(
-        svgEl("polyline", {
-          points: points.join(" "),
-          class: "chart-line",
-          fill: "none",
+        svgEl("rect", {
+          x: xAt(index) - barWidth / 2,
+          y: yTop,
+          width: barWidth,
+          height: Math.max(yBottom - yTop, 0.5),
+          class: `chart-bar ${item.className}`,
         }),
       );
-    }
-  });
-
-  trendData.forEach((d, index) => {
-    if (d.recordCount > 0) {
-      svg.append(
-        svgEl("circle", {
-          cx: xAt(index),
-          cy: yAt(d.energy),
-          r: 4,
-          class: "chart-dot",
-        }),
-      );
-    }
+      stacked += value;
+    });
   });
 
   // ホバー: 十字線とツールチップ
@@ -320,11 +316,23 @@ function renderEnergyChart() {
     tooltip.innerHTML = "";
     const valueLine = document.createElement("div");
     valueLine.className = "chart-tooltip-value";
-    valueLine.textContent = d.recordCount > 0 ? `${d.energy} kcal` : "記録なし";
+    valueLine.textContent =
+      d.recordCount > 0 ? `合計 ${d.energy} kcal` : "記録なし";
     const dateLine = document.createElement("div");
     dateLine.className = "chart-tooltip-date";
     dateLine.textContent = formatShortDate(d.date);
     tooltip.append(valueLine, dateLine);
+    if (d.recordCount > 0) {
+      series.forEach((item) => {
+        const value = mealValue(d, item.key);
+        if (value > 0) {
+          const line = document.createElement("div");
+          line.className = "chart-tooltip-date";
+          line.textContent = `${item.label} ${Math.round(value)} kcal`;
+          tooltip.append(line);
+        }
+      });
+    }
     if (d.target !== null) {
       const targetLine = document.createElement("div");
       targetLine.className = "chart-tooltip-date";
@@ -350,12 +358,24 @@ function renderEnergyChart() {
   wrapper.append(svg, tooltip);
   energyChartEl.append(wrapper);
 
+  const legend = document.createElement("div");
+  legend.className = "chart-legend";
+  series.forEach((item) => {
+    const entry = document.createElement("span");
+    entry.className = "chart-legend-item";
+    const swatch = document.createElement("span");
+    swatch.className = `chart-legend-swatch ${item.className}`;
+    entry.append(swatch, document.createTextNode(item.label));
+    legend.append(entry);
+  });
+  energyChartEl.append(legend);
+
   const note = document.createElement("p");
   note.className = "helper-text";
   note.textContent =
     targets.length > 0
-      ? "細い線は1日の目標(必要量−母乳)です。記録のない日は線をつなぎません。栄養素マスタに登録がない食材は含まれません。"
-      : "生年月日を設定すると目標ラインが表示されます。記録のない日は線をつなぎません。";
+      ? "細い線は1日の目標です(設定で、母乳からの摂取量を引くかどうか選べます)。記録のない日は棒が出ません。栄養素マスタに登録がない食材は含まれません。"
+      : "生年月日を設定すると目標ラインが表示されます。棒は食事区分ごとの積み上げです。";
   energyChartEl.append(note);
 
   // 表ビュー(ホバーできない環境・読み上げ用)
@@ -366,7 +386,15 @@ function renderEnergyChart() {
   const table = document.createElement("table");
   table.className = "chart-table";
   const headRow = document.createElement("tr");
-  ["日付", "摂取(kcal)", "目標(kcal)"].forEach((text) => {
+  [
+    "日付",
+    "合計(kcal)",
+    "朝食",
+    "昼食",
+    "おやつ",
+    "夕食",
+    "目標(kcal)",
+  ].forEach((text) => {
     const th = document.createElement("th");
     th.textContent = text;
     headRow.append(th);
@@ -377,6 +405,10 @@ function renderEnergyChart() {
     [
       formatShortDate(d.date),
       d.recordCount > 0 ? d.energy : "記録なし",
+      d.recordCount > 0 ? Math.round(mealValue(d, "breakfast")) : "-",
+      d.recordCount > 0 ? Math.round(mealValue(d, "lunch")) : "-",
+      d.recordCount > 0 ? Math.round(mealValue(d, "snack")) : "-",
+      d.recordCount > 0 ? Math.round(mealValue(d, "dinner")) : "-",
       d.target ?? "-",
     ].forEach((value) => {
       const td = document.createElement("td");
